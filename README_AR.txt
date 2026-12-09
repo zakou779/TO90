@@ -1,25 +1,30 @@
-ZAKARIA TV - مشروع Android Java
-================================
-الإصدار: 1.1
+ZAKARIA TV - GitHub Actions Ready
+=================================
+Package: com.zakaria.studio
+namespace: com.zakaria.studio
+applicationId: com.zakaria.studio
 
-التحديثات:
-- تغيير اسم التطبيق إلى ZAKARIA TV.
-- إضافة حساب المطور على Instagram داخل الإعدادات.
-- نافذة ترويجية لطيفة للاشتراك في Instagram، تظهر مرة كل 24 ساعة تقريباً.
-- عرض شعار القناة من حقول API المحتملة: logo أو image أو icon أو thumbnail أو poster أو cover.
-- إذا لم يرسل API رابط صورة للقناة، يظهر رمز افتراضي بدلاً من صورة غير موجودة.
-- البحث والمفضلة والباقات ومشغل Media3 واختيار سيرفرات البث.
+تم تجهيز ملف app/build.gradle ليتوافق مع نظام الرفع/البناء المذكور:
+- Android Gradle Plugin 8.5.0 (يوفره root build.gradle الذي ينشئه تطبيق الرفع)
+- Gradle 8.10.2
+- Android SDK platform 34
+- Build Tools 34.0.0
+- Java 17
 
-Instagram المطور:
-https://www.instagram.com/_u.wej?jplx=MTkzNHZhejc3bXBqMA==
+المسارات:
+app/src/main/AndroidManifest.xml
+app/src/main/java/com/zakaria/studio/MainActivity.java
+app/src/main/java/com/zakaria/studio/PlayerActivity.java
 
-API:
-https://live.liatv.net/api
+طريقة الاستخدام مع تطبيقك:
+1) ارفع محتويات هذا المجلد إلى جذر GitHub repository.
+2) تطبيق الرفع الذي أرسلته ينشئ root settings.gradle و root build.gradle وملف workflow تلقائياً.
+3) تأكد أن GitHub Actions يثبت Gradle 8.10.2 قبل تنفيذ أمر gradle wrapper إذا كان workflow يستعمل wrapper.
+4) افتح Actions لمتابعة البناء وتنزيل APK من Artifacts أو Releases حسب workflow.
 
-مهم:
-- الصور الخاصة بالقنوات تظهر تلقائياً فقط إذا كانت استجابة API تتضمن رابط صورة في أحد الحقول المدعومة أعلاه.
-- لم يتم اختبار API الحي أو بناء APK في هذه البيئة.
-- افتح المشروع في Android Studio أو Code On The Go مع اتصال إنترنت ثم نفّذ Gradle Sync وابنِ APK.
-- استخدم مصادر وروابط بث تملك حق الوصول إليها.
+ملاحظة مهمة:
+- أضفت workflow مستقلاً للبناء. لكن تطبيق الرفع المذكور يستبدل workflow بهذا الملف عند الرفع؛ لذلك سيستخدم workflow الموجود في كود التطبيق لا هذا الملف.
+- لا أستطيع ضمان نجاح البناء قبل تشغيله فعلياً على GitHub Actions.
+- لا تضع GitHub Personal Access Token داخل ملفات المشروع أو تنشره. التوكن الذي ظهر في المحادثة يجب إلغاؤه واستبداله.
 
 تم تطوير هذا التطبيق بكل فخر من قبل زكريا.
