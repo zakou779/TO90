@@ -150,8 +150,8 @@ public class PlayerActivity extends AppCompatActivity {
 
         Button pip = makeButton("▣", 0xCC292044);
         pip.setTextSize(18);
-        FrameLayout.LayoutParams pipParams = new FrameLayout.LayoutParams(dp(48), dp(44), Gravity.TOP | Gravity.START);
-        pipParams.setMargins(dp(10), dp(10), 0, 0);
+        FrameLayout.LayoutParams pipParams = new FrameLayout.LayoutParams(dp(48), dp(44), Gravity.BOTTOM | Gravity.START);
+        pipParams.setMargins(dp(10), 0, 0, dp(10));
         videoFrame.addView(pip, pipParams);
         pip.setOnClickListener(v -> enterPip());
 

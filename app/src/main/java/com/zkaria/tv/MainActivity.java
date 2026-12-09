@@ -196,6 +196,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams h2 = new LinearLayout.LayoutParams(0,dp(48),1); h2.setMargins(dp(5),dp(8),0,dp(12)); themes.addView(day,h2);
         panel.addView(themes);
         night.setOnClickListener(v->setThemeMode(false,dialog)); day.setOnClickListener(v->setThemeMode(true,dialog));
+        Button xtream = new Button(this); xtream.setText("📡  Xtream Server • مشاركة القنوات للتلفاز"); styleSocial(xtream,0xFF6421C8);
+        LinearLayout.LayoutParams xp = new LinearLayout.LayoutParams(-1,dp(50)); xp.topMargin=dp(4); xp.bottomMargin=dp(12); panel.addView(xtream,xp);
+        xtream.setOnClickListener(v->{dialog.dismiss();startActivity(new Intent(this,XtreamActivity.class));});
         TextView about = text("Zkaria TV تطبيق مستقل صُمم لتجربة مشاهدة بسيطة وسريعة.\\n\\nالفكرة والتطوير: زكريا.\\n\\nشكراً لاستخدامك التطبيق؛ دعمك وملاحظاتك تساعد على تحسين الإصدارات القادمة.",13,
                 lightTheme ? 0xFF39334A : 0xFFD4CFE2,false);
         about.setPadding(dp(13),dp(12),dp(13),dp(12)); about.setBackground(shape(lightTheme?0xFFECE7F5:0xFF201A31,14,0xFF44345E)); panel.addView(about);
