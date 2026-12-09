@@ -1,130 +1,250 @@
 package com.zkaria.tv;
 
-import android.os.Bundle;
-import android.graphics.Color;
-import android.view.Gravity;
-import android.widget.*;
+import android.app.PictureInPictureParams;
+import android.content.pm.ActivityInfo;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.Rational;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
-import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.ui.PlayerView;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
+
+import java.util.Locale;
 
 public class PlayerActivity extends AppCompatActivity {
     private ExoPlayer player;
     private PlayerView playerView;
+    private FrameLayout videoFrame;
+    private LinearLayout root, topBar, infoPanel, serverPanel, actionBar;
     private LinearLayout serversBox;
+    private TextView status, title;
     private JSONArray servers;
-    private TextView status;
     private String channelName = "Live TV";
+    private boolean fullScreen = false;
+    private boolean inPip = false;
     private int selectedServer = -1;
-    private boolean released = false;
 
-    private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
+    private int dp(float v) {
+        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
 
-    @Override protected void onCreate(Bundle state) {
+    @Override
+    protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setNavigationBarColor(Color.BLACK);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
         channelName = getIntent().getStringExtra("channel_name");
         if (channelName == null || channelName.trim().isEmpty()) channelName = "Live TV";
-        try { servers = new JSONArray(getIntent().getStringExtra("servers")); }
-        catch (Exception e) { servers = new JSONArray(); }
+        try {
+            servers = new JSONArray(getIntent().getStringExtra("servers"));
+        } catch (Exception e) {
+            servers = new JSONArray();
+        }
 
-        LinearLayout root = new LinearLayout(this);
+        buildPlayerLayout();
+        createPlayer();
+        buildServerButtons();
+        if (servers.length() > 0) playServer(0);
+        else status.setText("لا توجد سيرفرات متاحة لهذه القناة.");
+    }
+
+    private TextView makeText(String value, int size, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        return t;
+    }
+
+    private Button makeButton(String label, int color) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextSize(12);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setMinHeight(dp(42));
+        b.setPadding(dp(12), 0, dp(12), 0);
+        b.setBackgroundTintList(ColorStateList.valueOf(color));
+        return b;
+    }
+
+    private void buildPlayerLayout() {
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF090914);
 
-        TextView title = new TextView(this);
-        title.setText("‹   " + channelName);
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(19);
-        title.setPadding(dp(16), dp(14), dp(16), dp(14));
-        title.setOnClickListener(v -> finish());
-        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        topBar = new LinearLayout(this);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(14), dp(8), dp(10), dp(8));
+
+        Button back = makeButton("‹ رجوع", 0xFF292044);
+        topBar.addView(back);
+        back.setOnClickListener(v -> finish());
+
+        title = makeText(channelName, 17, Color.WHITE, true);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setPadding(dp(12), 0, dp(8), 0);
+        topBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+
+        Button settings = makeButton("⚙", 0xFF292044);
+        topBar.addView(settings);
+        settings.setOnClickListener(v -> showPlayerOptions());
+
+        root.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
+
+        videoFrame = new FrameLayout(this);
+        videoFrame.setBackgroundColor(Color.BLACK);
 
         playerView = new PlayerView(this);
         playerView.setUseController(true);
         playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS);
         playerView.setKeepScreenOn(true);
-        root.addView(playerView, new LinearLayout.LayoutParams(-1, 0, 1));
+        playerView.setResizeMode(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        FrameLayout.LayoutParams videoParams = new FrameLayout.LayoutParams(-1, -1);
+        videoFrame.addView(playerView, videoParams);
 
-        status = new TextView(this);
-        status.setText("⏳ جاري تجهيز البث...");
-        status.setTextColor(0xFFD0CBE0);
-        status.setPadding(dp(16), dp(12), dp(16), dp(8));
-        root.addView(status);
+        // Small, unobtrusive Zkaria TV watermark inside the video.
+        TextView watermark = makeText("◈  ZKARIA TV", 11, Color.WHITE, true);
+        watermark.setPadding(dp(9), dp(5), dp(9), dp(5));
+        watermark.setBackgroundTintList(null);
+        android.graphics.drawable.GradientDrawable markBg = new android.graphics.drawable.GradientDrawable();
+        markBg.setColor(0x990A0715);
+        markBg.setCornerRadius(dp(8));
+        markBg.setStroke(dp(1), 0x887D43D6);
+        watermark.setBackground(markBg);
+        FrameLayout.LayoutParams markParams = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+        markParams.setMargins(dp(8), dp(8), dp(12), dp(12));
+        videoFrame.addView(watermark, markParams);
 
-        TextView label = new TextView(this);
-        label.setText("اختر سيرفر البث");
-        label.setTextColor(Color.WHITE);
-        label.setTextSize(16);
-        label.setPadding(dp(16), dp(8), dp(16), dp(8));
-        root.addView(label);
+        Button full = makeButton("⛶", 0xCC6421C8);
+        full.setTextSize(20);
+        FrameLayout.LayoutParams fullParams = new FrameLayout.LayoutParams(dp(48), dp(44), Gravity.TOP | Gravity.END);
+        fullParams.setMargins(0, dp(10), dp(10), 0);
+        videoFrame.addView(full, fullParams);
+        full.setOnClickListener(v -> toggleFullScreen());
 
-        HorizontalScrollView hsv = new HorizontalScrollView(this);
+        Button pip = makeButton("▣", 0xCC292044);
+        pip.setTextSize(18);
+        FrameLayout.LayoutParams pipParams = new FrameLayout.LayoutParams(dp(48), dp(44), Gravity.TOP | Gravity.START);
+        pipParams.setMargins(dp(10), dp(10), 0, 0);
+        videoFrame.addView(pip, pipParams);
+        pip.setOnClickListener(v -> enterPip());
+
+        root.addView(videoFrame, new LinearLayout.LayoutParams(-1, dp(225)));
+
+        infoPanel = new LinearLayout(this);
+        infoPanel.setOrientation(LinearLayout.VERTICAL);
+        infoPanel.setPadding(dp(15), dp(10), dp(15), dp(2));
+
+        status = makeText("⏳ جاري تجهيز البث...", 13, 0xFFD0CBE0, false);
+        infoPanel.addView(status);
+
+        TextView brandLine = makeText("Zkaria TV  •  مشاهدة ممتعة أينما كنت", 11, 0xFF9B8DBB, false);
+        brandLine.setPadding(0, dp(5), 0, 0);
+        infoPanel.addView(brandLine);
+        root.addView(infoPanel, new LinearLayout.LayoutParams(-1, -2));
+
+        serverPanel = new LinearLayout(this);
+        serverPanel.setOrientation(LinearLayout.VERTICAL);
+        TextView serverLabel = makeText("سيرفرات البث", 15, Color.WHITE, true);
+        serverLabel.setPadding(dp(15), dp(12), dp(15), dp(4));
+        serverPanel.addView(serverLabel);
+
+        android.widget.HorizontalScrollView hsv = new android.widget.HorizontalScrollView(this);
         hsv.setHorizontalScrollBarEnabled(false);
         serversBox = new LinearLayout(this);
-        serversBox.setPadding(dp(12), dp(5), dp(12), dp(14));
+        serversBox.setPadding(dp(10), dp(3), dp(10), dp(12));
         hsv.addView(serversBox);
-        root.addView(hsv);
+        serverPanel.addView(hsv);
+        root.addView(serverPanel, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView footer = new TextView(this);
-        footer.setText("Zkaria TV  •  تطوير زكريا");
-        footer.setTextColor(0xFF77738E);
-        footer.setGravity(Gravity.CENTER);
-        footer.setPadding(0, dp(10), 0, dp(15));
-        root.addView(footer);
+        actionBar = new LinearLayout(this);
+        actionBar.setGravity(Gravity.CENTER);
+        actionBar.setPadding(dp(8), dp(4), dp(8), dp(12));
+
+        Button previous = makeButton("⟲ إعادة", 0xFF292044);
+        Button pipAgain = makeButton("▣ شاشة عائمة", 0xFF6421C8);
+        Button fullAgain = makeButton("⛶ ملء الشاشة", 0xFF6421C8);
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, -2, 1);
+        actionParams.setMargins(dp(3), 0, dp(3), 0);
+        actionBar.addView(previous, actionParams);
+        actionBar.addView(fullAgain, actionParams);
+        actionBar.addView(pipAgain, actionParams);
+        previous.setOnClickListener(v -> {
+            if (selectedServer >= 0) playServer(selectedServer);
+        });
+        fullAgain.setOnClickListener(v -> toggleFullScreen());
+        pipAgain.setOnClickListener(v -> enterPip());
+        root.addView(actionBar, new LinearLayout.LayoutParams(-1, -2));
+
         setContentView(root);
-
-        createPlayer();
-        for (int i = 0; i < servers.length(); i++) {
-            JSONObject server = servers.optJSONObject(i);
-            if (server == null) continue;
-            final int index = i;
-            Button button = new Button(this);
-            button.setText(server.optString("serverName", "سيرفر " + (i + 1)));
-            button.setTextColor(Color.WHITE);
-            button.setAllCaps(false);
-            button.setBackgroundTintList(ColorStateList.valueOf(0xFF6421C8));
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
-            bp.setMargins(dp(4), 0, dp(4), 0);
-            serversBox.addView(button, bp);
-            button.setOnClickListener(v -> playServer(index));
-        }
-        if (servers.length() > 0) playServer(0);
-        else status.setText("لا توجد سيرفرات متاحة لهذه القناة.");
     }
 
     private void createPlayer() {
         DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
-                .setUserAgent("ZkariaTV/1.0 (Android)")
-                .setConnectTimeoutMs(15000)
-                .setReadTimeoutMs(20000)
+                .setUserAgent("ZkariaTV/2.0 (Android)")
+                .setConnectTimeoutMs(20000)
+                .setReadTimeoutMs(30000)
                 .setAllowCrossProtocolRedirects(true);
+
         player = new ExoPlayer.Builder(this)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(httpFactory))
                 .build();
         player.setHandleAudioBecomingNoisy(true);
         player.addListener(new Player.Listener() {
-            @Override public void onPlaybackStateChanged(int playbackState) {
+            @Override
+            public void onPlaybackStateChanged(int playbackState) {
+                if (status == null) return;
                 if (playbackState == Player.STATE_BUFFERING) status.setText("⏳ جاري تحميل البث...");
                 else if (playbackState == Player.STATE_READY) status.setText("● البث يعمل الآن");
                 else if (playbackState == Player.STATE_ENDED) status.setText("انتهى البث.");
+                else if (playbackState == Player.STATE_IDLE) status.setText("المشغل جاهز.");
             }
-            @Override public void onPlayerError(PlaybackException error) {
-                String message = error.getErrorCodeName();
-                status.setText("تعذر تشغيل هذا السيرفر: " + message + " — جرّب سيرفراً آخر.");
+
+            @Override
+            public void onPlayerError(PlaybackException error) {
+                if (status != null) status.setText("تعذر تشغيل السيرفر: " + error.getErrorCodeName() + " — جرّب سيرفراً آخر.");
             }
         });
         playerView.setPlayer(player);
+    }
+
+    private void buildServerButtons() {
+        for (int i = 0; i < servers.length(); i++) {
+            JSONObject server = servers.optJSONObject(i);
+            if (server == null) continue;
+            final int index = i;
+            Button button = makeButton(server.optString("serverName", "سيرفر " + (i + 1)), 0xFF6421C8);
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
+            bp.setMargins(dp(4), 0, dp(4), 0);
+            serversBox.addView(button, bp);
+            button.setOnClickListener(v -> playServer(index));
+        }
     }
 
     private void playServer(int index) {
@@ -140,7 +260,7 @@ public class PlayerActivity extends AppCompatActivity {
         try {
             status.setText("⏳ جاري الاتصال بـ " + server.optString("serverName", "السيرفر"));
             MediaItem.Builder item = new MediaItem.Builder().setUri(url);
-            String lower = url.toLowerCase(java.util.Locale.ROOT);
+            String lower = url.toLowerCase(Locale.ROOT);
             if (lower.contains(".m3u8") || lower.contains("m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
             player.stop();
             player.clearMediaItems();
@@ -153,18 +273,97 @@ public class PlayerActivity extends AppCompatActivity {
         }
     }
 
-    @Override protected void onStop() {
-        super.onStop();
-        if (player != null) player.pause();
+    private void toggleFullScreen() {
+        fullScreen = !fullScreen;
+        if (fullScreen) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_FULLSCREEN |
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+            topBar.setVisibility(View.GONE);
+            infoPanel.setVisibility(View.GONE);
+            serverPanel.setVisibility(View.GONE);
+            actionBar.setVisibility(View.GONE);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) videoFrame.getLayoutParams();
+            lp.height = 0;
+            lp.weight = 1;
+            videoFrame.setLayoutParams(lp);
+            Toast.makeText(this, "وضع التلفاز — اضغط ⛶ للخروج", Toast.LENGTH_SHORT).show();
+        } else {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+            topBar.setVisibility(View.VISIBLE);
+            infoPanel.setVisibility(View.VISIBLE);
+            serverPanel.setVisibility(View.VISIBLE);
+            actionBar.setVisibility(View.VISIBLE);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) videoFrame.getLayoutParams();
+            lp.height = dp(225);
+            lp.weight = 0;
+            videoFrame.setLayoutParams(lp);
+        }
     }
 
-    @Override protected void onDestroy() {
+    private void enterPip() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            Toast.makeText(this, "الشاشة العائمة تحتاج Android 8 أو أحدث.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            if (player != null && player.isPlaying()) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    PictureInPictureParams params = new PictureInPictureParams.Builder()
+                            .setAspectRatio(new Rational(16, 9))
+                            .build();
+                    enterPictureInPictureMode(params);
+                }
+            } else {
+                Toast.makeText(this, "شغّل القناة أولاً لاستخدام الشاشة العائمة.", Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "تعذر تشغيل الشاشة العائمة على هذا الجهاز.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showPlayerOptions() {
+        String[] options = {"وضع التلفاز — شاشة كاملة", "شاشة عائمة فوق التطبيقات", "إعادة تشغيل القناة"};
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("إعدادات المشغل")
+                .setItems(options, (dialog, which) -> {
+                    if (which == 0) toggleFullScreen();
+                    else if (which == 1) enterPip();
+                    else if (which == 2 && selectedServer >= 0) playServer(selectedServer);
+                }).setNegativeButton("إغلاق", null).show();
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, android.content.res.Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        inPip = isInPictureInPictureMode;
+        if (root != null) {
+            topBar.setVisibility(inPip ? View.GONE : (fullScreen ? View.GONE : View.VISIBLE));
+            infoPanel.setVisibility(inPip || fullScreen ? View.GONE : View.VISIBLE);
+            serverPanel.setVisibility(inPip || fullScreen ? View.GONE : View.VISIBLE);
+            actionBar.setVisibility(inPip || fullScreen ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (player != null && !inPip) player.pause();
+    }
+
+    @Override
+    protected void onDestroy() {
         if (player != null) {
             playerView.setPlayer(null);
             player.release();
             player = null;
         }
-        released = true;
         super.onDestroy();
     }
 }

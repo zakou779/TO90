@@ -27,12 +27,14 @@ public class MainActivity extends Activity {
     private String currentNetwork = "all";
     private boolean favoritesOnly = false;
     private final Set<String> favorites = new HashSet<>();
+    private boolean lightTheme = false;
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().setStatusBarColor(Color.rgb(9,9,20));
         getWindow().setNavigationBarColor(Color.rgb(9,9,20));
         favorites.addAll(getSharedPreferences("prefs",0).getStringSet("favorites",new HashSet<String>()));
+        lightTheme = getSharedPreferences("prefs",0).getBoolean("light_theme", false);
         buildUI();
         maybeShowInstagramPromo();
         loadNetworks();
@@ -40,16 +42,26 @@ public class MainActivity extends Activity {
 
     private int dp(float v){ return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
     private GradientDrawable shape(int color,int radius,int stroke){
+        if (lightTheme) {
+            if (color == 0xFF17172A) color = 0xFFF1EEF8;
+            else if (color == 0xFF19192C) color = 0xFFE8E2F2;
+            else if (color == 0xFF292044) color = 0xFFE5DDF2;
+            else if (color == 0xFF090914) color = 0xFFF7F5FB;
+        }
         GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius));
-        if(stroke>0)d.setStroke(dp(1),stroke); return d;
+        if(stroke>0)d.setStroke(dp(1), lightTheme ? 0xFFD0C5E2 : stroke);
+        return d;
     }
     private TextView text(String s,int size,int color,boolean bold){
+        if (lightTheme && (color == Color.WHITE || color == 0xFFAAA9C2 || color == 0xFFB6B3CE || color == 0xFFB8B5D0 || color == 0xFF8D83AA)) {
+            color = 0xFF252039;
+        }
         TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
         if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD); return t;
     }
     private void buildUI(){
         root=new LinearLayout(this); root.setOrientation(1); root.setPadding(dp(16),dp(12),dp(16),dp(10));
-        root.setBackgroundColor(Color.rgb(9,9,20));
+        root.setBackgroundColor(lightTheme ? 0xFFF7F5FB : Color.rgb(9,9,20));
         ScrollView sc=new ScrollView(this); sc.setFillViewport(true);
         LinearLayout page=new LinearLayout(this); page.setOrientation(1);
         root.addView(sc,new LinearLayout.LayoutParams(-1,0,1)); sc.addView(page);
@@ -64,7 +76,7 @@ public class MainActivity extends Activity {
         TextView hero=text("شاهد العالم مباشرة مع زكريا TV",20,Color.WHITE,true);
         hero.setPadding(0,dp(24),0,dp(5)); page.addView(hero);
         TextView sub=text("قنواتك المفضلة في مكان واحد • بث مباشر",13,0xFFB6B3CE,false); page.addView(sub);
-        search=new EditText(this); search.setSingleLine(true); search.setTextColor(Color.WHITE); search.setHintTextColor(0xFF88869F);
+        search=new EditText(this); search.setSingleLine(true); search.setTextColor(lightTheme ? 0xFF252039 : Color.WHITE); search.setHintTextColor(lightTheme ? 0xFF77718A : 0xFF88869F);
         search.setHint("ابحث عن قناة..."); search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         search.setPadding(dp(15),0,dp(15),0); search.setBackground(shape(0xFF17172A,15,0xFF34235C));
         LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(48)); sp.topMargin=dp(18); page.addView(search,sp);
@@ -167,19 +179,61 @@ public class MainActivity extends Activity {
         }catch(Exception e){runOnUiThread(()->new AlertDialog.Builder(this).setTitle("تعذر تشغيل القناة").setMessage("لم يتم العثور على رابط بث صالح. "+e.getMessage()).setPositiveButton("حسناً",null).show());}}).start();
     }
     private void showSettings(){
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(1);
-        box.setPadding(dp(18),dp(8),dp(18),dp(8));
-        TextView about = text("ZAKARIA TV  •  الإصدار 1.1\\n\\nتجربة مشاهدة عصرية تجمع قنواتك المفضلة في مكان واحد.\\nمشغل متطور، بحث سريع، مفضلة، واختيار بين سيرفرات البث.\\n\\nتم تطوير هذا التطبيق بكل فخر من قبل زكريا.",14,Color.WHITE,false);
-        box.addView(about);
-        Button insta = new Button(this);
-        insta.setText("📸  تابع المطور على Instagram");
-        insta.setAllCaps(false);
-        insta.setTextColor(Color.WHITE);
-        insta.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF9B35D6));
-        box.addView(insta);
-        insta.setOnClickListener(v->{ try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(INSTAGRAM_URL))); } catch(Exception e) { Toast.makeText(this,"تعذر فتح Instagram",Toast.LENGTH_SHORT).show(); }});
-        new AlertDialog.Builder(this).setTitle("الإعدادات ومعلومات التطبيق").setView(box).setPositiveButton("إغلاق",null).show();
+        final Dialog dialog = new Dialog(this);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(1);
+        panel.setPadding(dp(20), dp(16), dp(20), dp(18));
+        panel.setBackground(shape(lightTheme ? 0xFFF7F5FB : 0xFF12111F, 24, 0xFF7042B8));
+        TextView heading = text("إعدادات Zkaria TV", 20, lightTheme ? 0xFF211A35 : Color.WHITE, true);
+        panel.addView(heading);
+        TextView hint = text("خصص تجربة المشاهدة كما تحب", 12, lightTheme ? 0xFF625B73 : 0xFFAAA4BC, false);
+        hint.setPadding(0, dp(4), 0, dp(12)); panel.addView(hint);
+        TextView themeTitle = text("المظهر", 15, lightTheme ? 0xFF211A35 : Color.WHITE, true); panel.addView(themeTitle);
+        LinearLayout themes = new LinearLayout(this);
+        Button night = new Button(this); night.setText("🌙 الوضع الليلي"); styleSocial(night,0xFF59309B);
+        Button day = new Button(this); day.setText("☀ الوضع النهاري"); styleSocial(day,0xFFB17A28);
+        LinearLayout.LayoutParams h = new LinearLayout.LayoutParams(0,dp(48),1); h.setMargins(0,dp(8),dp(5),dp(12)); themes.addView(night,h);
+        LinearLayout.LayoutParams h2 = new LinearLayout.LayoutParams(0,dp(48),1); h2.setMargins(dp(5),dp(8),0,dp(12)); themes.addView(day,h2);
+        panel.addView(themes);
+        night.setOnClickListener(v->setThemeMode(false,dialog)); day.setOnClickListener(v->setThemeMode(true,dialog));
+        TextView about = text("Zkaria TV تطبيق مستقل صُمم لتجربة مشاهدة بسيطة وسريعة.\\n\\nالفكرة والتطوير: زكريا.\\n\\nشكراً لاستخدامك التطبيق؛ دعمك وملاحظاتك تساعد على تحسين الإصدارات القادمة.",13,
+                lightTheme ? 0xFF39334A : 0xFFD4CFE2,false);
+        about.setPadding(dp(13),dp(12),dp(13),dp(12)); about.setBackground(shape(lightTheme?0xFFECE7F5:0xFF201A31,14,0xFF44345E)); panel.addView(about);
+        Button instagram = new Button(this); instagram.setText("◎  تابع المطور على Instagram"); styleSocial(instagram,0xFF9B35D6);
+        LinearLayout.LayoutParams social = new LinearLayout.LayoutParams(-1,dp(48)); social.topMargin=dp(12); panel.addView(instagram,social);
+        instagram.setOnClickListener(v->openSocial("https://www.instagram.com/_u.wej/"));
+        Button telegram = new Button(this); telegram.setText("➤  Telegram  •  @volkov_off"); styleSocial(telegram,0xFF168BCB);
+        LinearLayout.LayoutParams tg = new LinearLayout.LayoutParams(-1,dp(48)); tg.topMargin=dp(8); panel.addView(telegram,tg);
+        telegram.setOnClickListener(v->openSocial("https://t.me/volkov_off"));
+        TextView contact = text("للمساعدة أو الإبلاغ عن مشكلة: @volkov_off",12,lightTheme?0xFF625B73:0xFFAAA4BC,false);
+        contact.setGravity(Gravity.CENTER); contact.setPadding(0,dp(10),0,0); panel.addView(contact);
+        Button close = new Button(this); close.setText("إغلاق"); styleSocial(close,0xFF373047);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1,dp(44)); cl.topMargin=dp(8); panel.addView(close,cl);
+        close.setOnClickListener(v->dialog.dismiss());
+        dialog.setContentView(panel); dialog.show();
+        if(dialog.getWindow()!=null){
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().setLayout(WindowManager.LayoutParams.MATCH_PARENT,(int)(getResources().getDisplayMetrics().heightPixels*0.72f));
+            dialog.getWindow().setGravity(Gravity.BOTTOM);
+            WindowManager.LayoutParams p=dialog.getWindow().getAttributes(); p.dimAmount=0.58f; dialog.getWindow().setAttributes(p);
+            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+    }
+
+    private void styleSocial(Button button,int color){
+        button.setAllCaps(false); button.setTextColor(Color.WHITE); button.setTextSize(14);
+        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));
+    }
+
+    private void openSocial(String url){
+        try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
+        catch(Exception e){Toast.makeText(this,"تعذر فتح الرابط",Toast.LENGTH_SHORT).show();}
+    }
+
+    private void setThemeMode(boolean light,Dialog dialog){
+        lightTheme=light;
+        getSharedPreferences("prefs",0).edit().putBoolean("light_theme",light).apply();
+        dialog.dismiss(); recreate();
     }
 
     private void maybeShowInstagramPromo(){

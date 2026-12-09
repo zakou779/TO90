@@ -12,8 +12,9 @@
 
         <activity
             android:name=".PlayerActivity"
-            android:configChanges="keyboard|keyboardHidden|orientation|screenSize"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout"
             android:screenOrientation="sensor"
+            android:supportsPictureInPicture="true"
             android:exported="false" />
 
         <activity
