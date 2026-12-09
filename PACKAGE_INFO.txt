@@ -1,8 +1,24 @@
-Package name: com.zakaria.studio
+Application name: Zkaria TV
+Package / namespace / applicationId: com.zkaria.tv
 
-Java source files:
-app/src/main/java/com/zakaria/studio/MainActivity.java
-app/src/main/java/com/zakaria/studio/PlayerActivity.java
+Java source:
+app/src/main/java/com/zkaria/tv/MainActivity.java
+app/src/main/java/com/zkaria/tv/PlayerActivity.java
 
-Gradle namespace and applicationId are both com.zakaria.studio.
-The AndroidManifest.xml is located at app/src/main/AndroidManifest.xml.
+Build environment:
+- Code On The Go 26.41 compatible project configuration
+- Android SDK platform 36
+- Android Build Tools 36.0.0
+- Java source/target compatibility 17
+- Android Gradle Plugin 8.10.1
+- Gradle 8.11.1
+- Minimum Android API 23 (Android 6.0)
+- Target API 35
+
+Media3:
+- media3-exoplayer 1.5.1
+- media3-exoplayer-hls 1.5.1
+- media3-ui 1.5.1
+- media3-datasource 1.5.1
+
+All Media3 artifacts use the same version to avoid dependency conflicts.
