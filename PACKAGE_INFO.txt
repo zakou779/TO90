@@ -1,0 +1,8 @@
+Package name: com.zakaria.studio
+
+Java source files:
+app/src/main/java/com/zakaria/studio/MainActivity.java
+app/src/main/java/com/zakaria/studio/PlayerActivity.java
+
+Gradle namespace and applicationId are both com.zakaria.studio.
+The AndroidManifest.xml is located at app/src/main/AndroidManifest.xml.

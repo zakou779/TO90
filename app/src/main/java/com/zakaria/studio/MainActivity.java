@@ -1,0 +1,216 @@
+package com.zakaria.studio;
+
+import android.app.*;
+import android.os.*;
+import android.content.*;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.view.*;
+import android.view.inputmethod.EditorInfo;
+import android.widget.*;
+import org.json.*;
+import java.net.*;
+import java.io.*;
+import java.util.*;
+
+public class MainActivity extends Activity {
+    private static final String BASE = "https://live.liatv.net/api";
+    private static final String INSTAGRAM_URL = "https://www.instagram.com/_u.wej?jplx=MTkzNHZhejc3bXBqMA==";
+    private LinearLayout root, list, chips;
+    private TextView status, title;
+    private EditText search;
+    private JSONArray allChannels = new JSONArray();
+    private String currentNetwork = "all";
+    private boolean favoritesOnly = false;
+    private final Set<String> favorites = new HashSet<>();
+
+    @Override public void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().setStatusBarColor(Color.rgb(9,9,20));
+        getWindow().setNavigationBarColor(Color.rgb(9,9,20));
+        favorites.addAll(getSharedPreferences("prefs",0).getStringSet("favorites",new HashSet<String>()));
+        buildUI();
+        maybeShowInstagramPromo();
+        loadNetworks();
+    }
+
+    private int dp(float v){ return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
+    private GradientDrawable shape(int color,int radius,int stroke){
+        GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius));
+        if(stroke>0)d.setStroke(dp(1),stroke); return d;
+    }
+    private TextView text(String s,int size,int color,boolean bold){
+        TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
+        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD); return t;
+    }
+    private void buildUI(){
+        root=new LinearLayout(this); root.setOrientation(1); root.setPadding(dp(16),dp(12),dp(16),dp(10));
+        root.setBackgroundColor(Color.rgb(9,9,20));
+        ScrollView sc=new ScrollView(this); sc.setFillViewport(true);
+        LinearLayout page=new LinearLayout(this); page.setOrientation(1);
+        root.addView(sc,new LinearLayout.LayoutParams(-1,0,1)); sc.addView(page);
+
+        LinearLayout top=new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView logo=text("◈",34,0xFFB45CFF,true); top.addView(logo);
+        LinearLayout names=new LinearLayout(this); names.setOrientation(1); names.setPadding(dp(10),0,0,0);
+        names.addView(text("ZAKARIA TV",23,Color.WHITE,true));
+        names.addView(text("عالم الترفيه والمشاهدة بين يديك",12,0xFFAAA9C2,false)); top.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+        TextView settings=text("⚙",25,0xFFB45CFF,true); settings.setPadding(dp(12),dp(8),dp(5),dp(8));
+        settings.setOnClickListener(v->showSettings()); top.addView(settings); page.addView(top);
+        TextView hero=text("شاهد العالم مباشرة مع زكريا TV",20,Color.WHITE,true);
+        hero.setPadding(0,dp(24),0,dp(5)); page.addView(hero);
+        TextView sub=text("قنواتك المفضلة في مكان واحد • بث مباشر",13,0xFFB6B3CE,false); page.addView(sub);
+        search=new EditText(this); search.setSingleLine(true); search.setTextColor(Color.WHITE); search.setHintTextColor(0xFF88869F);
+        search.setHint("ابحث عن قناة..."); search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        search.setPadding(dp(15),0,dp(15),0); search.setBackground(shape(0xFF17172A,15,0xFF34235C));
+        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(48)); sp.topMargin=dp(18); page.addView(search,sp);
+        search.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int st,int c,int a){}
+            public void onTextChanged(CharSequence s,int st,int before,int count){renderChannels();}
+            public void afterTextChanged(android.text.Editable e){}
+        });
+        HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false);
+        chips=new LinearLayout(this); chips.setOrientation(0); chips.setPadding(0,dp(14),0,dp(12)); hsv.addView(chips); page.addView(hsv);
+        title=text("القنوات",18,Color.WHITE,true); page.addView(title);
+        status=text("جاري الاتصال بالسيرفر...",13,0xFFB8B5D0,false); status.setPadding(0,dp(8),0,dp(8)); page.addView(status);
+        list=new LinearLayout(this); list.setOrientation(1); page.addView(list);
+        TextView footer=text("صُنع بكل فخر بواسطة زكريا  ✦",12,0xFF8D83AA,false);
+        footer.setGravity(Gravity.CENTER); footer.setPadding(0,dp(22),0,dp(10)); page.addView(footer);
+        setContentView(root);
+    }
+
+    private JSONObject request(String path) throws Exception {
+        HttpURLConnection c=(HttpURLConnection)new URL(BASE+"/"+path).openConnection();
+        c.setRequestMethod("GET"); c.setConnectTimeout(12000); c.setReadTimeout(15000);
+        c.setRequestProperty("Accept","application/json");
+        try { InputStream in=c.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream();
+            byte[] buf=new byte[4096]; int n; while((n=in.read(buf))!=-1)out.write(buf,0,n);
+            return new JSONObject(out.toString("UTF-8"));
+        } finally { c.disconnect(); }
+    }
+    private void loadNetworks(){
+        status.setText("⏳ جاري تحميل الباقات...");
+        new Thread(()->{try{
+            JSONObject data=request("networks");
+            if(!"success".equals(data.optString("status")))throw new Exception("API status not success");
+            JSONObject nets=data.optJSONObject("networks"); if(nets==null)throw new Exception("No networks object");
+            JSONArray channels=new JSONArray(); ArrayList<String> ids=new ArrayList<>(), names=new ArrayList<>();
+            Iterator<String> it=nets.keys();
+            while(it.hasNext()){String id=it.next(); JSONObject net=nets.optJSONObject(id); if(net==null)continue;
+                ids.add(id); names.add(net.optString("name",id));
+                JSONObject chs=net.optJSONObject("channels"); if(chs!=null){Iterator<String> ci=chs.keys();while(ci.hasNext()){
+                    String cid=ci.next(); JSONObject ch=chs.optJSONObject(cid); if(ch==null)continue;
+                    JSONObject item=new JSONObject(ch.toString()); item.put("_id",cid); item.put("_network",id); item.put("_networkName",net.optString("name",id)); channels.put(item);
+                }}
+            }
+            allChannels=channels;
+            runOnUiThread(()->{status.setText("تم تحميل "+channels.length()+" قناة من "+ids.size()+" باقة");
+                buildChips(ids,names); renderChannels();});
+        }catch(Exception e){runOnUiThread(()->status.setText("تعذر الاتصال: "+e.getMessage()+" — تحقق من اتصال الإنترنت."));}}).start();
+    }
+    private void buildChips(ArrayList<String> ids,ArrayList<String> names){
+        chips.removeAllViews(); addChip("كل القنوات","all");
+        for(int i=0;i<ids.size();i++)addChip(names.get(i),ids.get(i));
+        addChip("★ المفضلة","favorites");
+    }
+    private void addChip(String label,String id){
+        TextView t=text(label,12,Color.WHITE,true); t.setPadding(dp(15),dp(10),dp(15),dp(10));
+        t.setBackground(shape(id.equals(currentNetwork)?0xFF7628E8:0xFF19192C,24,0xFF3C2865));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2); p.setMargins(0,0,dp(8),0); chips.addView(t,p);
+        t.setOnClickListener(v->{currentNetwork=id;favoritesOnly=id.equals("favorites");title.setText(favoritesOnly?"قنواتك المفضلة":"القنوات");
+            for(int i=0;i<chips.getChildCount();i++){View x=chips.getChildAt(i); if(x instanceof TextView)((TextView)x).setBackground(shape(x==t?0xFF7628E8:0xFF19192C,24,0xFF3C2865));}
+            renderChannels();});
+    }
+    private void renderChannels(){
+        if(list==null)return; list.removeAllViews(); String q=search==null?"":search.getText().toString().toLowerCase(Locale.ROOT); int shown=0;
+        for(int i=0;i<allChannels.length();i++){JSONObject ch=allChannels.optJSONObject(i); if(ch==null)continue;
+            String id=ch.optString("_id"), name=ch.optString("name","قناة بدون اسم");
+            if(!currentNetwork.equals("all")&&!currentNetwork.equals("favorites")&&!currentNetwork.equals(ch.optString("_network")))continue;
+            if(favoritesOnly&&!favorites.contains(id))continue;
+            if(!name.toLowerCase(Locale.ROOT).contains(q))continue;
+            addChannelCard(ch); shown++;
+        }
+        if(shown==0){TextView empty=text("لا توجد قنوات مطابقة حالياً",14,0xFFAAA9C2,false); empty.setPadding(0,dp(25),0,dp(25)); list.addView(empty);}
+    }
+    private void addChannelCard(JSONObject ch){
+        String id=ch.optString("_id"), name=ch.optString("name","قناة");
+        LinearLayout card=new LinearLayout(this); card.setGravity(Gravity.CENTER_VERTICAL); card.setPadding(dp(13),dp(12),dp(12),dp(12));
+        card.setBackground(shape(0xFF17172A,17,0xFF30234D));
+        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2); cp.bottomMargin=dp(9); list.addView(card,cp);
+        ImageView icon=new ImageView(this); icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        icon.setPadding(dp(8),dp(8),dp(8),dp(8)); icon.setBackground(shape(0xFF292044,13,0));
+        icon.setImageResource(android.R.drawable.ic_media_play);
+        card.addView(icon,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        String logoUrl=ch.optString("logo",ch.optString("image",ch.optString("icon",ch.optString("thumbnail",ch.optString("poster",ch.optString("cover",""))))));
+        if(logoUrl.startsWith("http://") || logoUrl.startsWith("https://"))loadChannelLogo(logoUrl,icon,name);
+        LinearLayout info=new LinearLayout(this); info.setOrientation(1); info.setPadding(dp(12),0,dp(5),0);
+        info.addView(text(name,15,Color.WHITE,true)); info.addView(text(ch.optString("_networkName","Live TV")+"  •  بث مباشر",11,0xFFAAA9C2,false));
+        card.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+        TextView fav=text(favorites.contains(id)?"★":"☆",24,0xFFFFD45C,true); card.addView(fav);
+        fav.setOnClickListener(v->{if(favorites.contains(id))favorites.remove(id);else favorites.add(id);
+            getSharedPreferences("prefs",0).edit().putStringSet("favorites",new HashSet<>(favorites)).apply(); fav.setText(favorites.contains(id)?"★":"☆");});
+        card.setOnClickListener(v->openChannel(id,name));
+    }
+    private void openChannel(String id,String fallback){
+        status.setText("⏳ جاري تجهيز البث...");
+        new Thread(()->{try{
+            JSONObject response=request("channels/"+URLEncoder.encode(id,"UTF-8")+"/stream");
+            if(!"success".equals(response.optString("status")))throw new Exception("Stream unavailable");
+            JSONObject data=response.optJSONObject("data"); if(data==null)throw new Exception("No stream data");
+            JSONArray servers=data.optJSONArray("servers"); if(servers==null||servers.length()==0)throw new Exception("No servers");
+            Intent intent=new Intent(this,PlayerActivity.class); intent.putExtra("channel_name",data.optString("name",fallback)); intent.putExtra("servers",servers.toString());
+            runOnUiThread(()->{status.setText("جاهز للتشغيل"); startActivity(intent);});
+        }catch(Exception e){runOnUiThread(()->new AlertDialog.Builder(this).setTitle("تعذر تشغيل القناة").setMessage("لم يتم العثور على رابط بث صالح. "+e.getMessage()).setPositiveButton("حسناً",null).show());}}).start();
+    }
+    private void showSettings(){
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(1);
+        box.setPadding(dp(18),dp(8),dp(18),dp(8));
+        TextView about = text("ZAKARIA TV  •  الإصدار 1.1\\n\\nتجربة مشاهدة عصرية تجمع قنواتك المفضلة في مكان واحد.\\nمشغل متطور، بحث سريع، مفضلة، واختيار بين سيرفرات البث.\\n\\nتم تطوير هذا التطبيق بكل فخر من قبل زكريا.",14,Color.WHITE,false);
+        box.addView(about);
+        Button insta = new Button(this);
+        insta.setText("📸  تابع المطور على Instagram");
+        insta.setAllCaps(false);
+        insta.setTextColor(Color.WHITE);
+        insta.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF9B35D6));
+        box.addView(insta);
+        insta.setOnClickListener(v->{ try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(INSTAGRAM_URL))); } catch(Exception e) { Toast.makeText(this,"تعذر فتح Instagram",Toast.LENGTH_SHORT).show(); }});
+        new AlertDialog.Builder(this).setTitle("الإعدادات ومعلومات التطبيق").setView(box).setPositiveButton("إغلاق",null).show();
+    }
+
+    private void maybeShowInstagramPromo(){
+        long last=getSharedPreferences("prefs",0).getLong("instagram_promo_time",0L);
+        long now=System.currentTimeMillis();
+        if(now-last < 24L*60L*60L*1000L)return;
+        new Handler().postDelayed(()->{
+            if(isFinishing() || isDestroyed())return;
+            LinearLayout box=new LinearLayout(this);
+            box.setOrientation(1); box.setPadding(dp(20),dp(8),dp(20),dp(8));
+            TextView message=text("يعجبك التطبيق؟ 💜\\n\\nيسعدني دعمك ومتابعتك على Instagram! تابع حساب المطور ليصلك كل جديد من أعمالي وتحديثاتي.\\n\\nدعمك يشجعني على تطوير المزيد ✨",15,Color.WHITE,false);
+            box.addView(message);
+            new AlertDialog.Builder(this).setTitle("رسالة من المطور").setView(box)
+                .setPositiveButton("تابعني على Instagram",(d,w)->{
+                    getSharedPreferences("prefs",0).edit().putLong("instagram_promo_time",System.currentTimeMillis()).apply();
+                    try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(INSTAGRAM_URL)));}catch(Exception e){}
+                })
+                .setNegativeButton("لاحقاً",(d,w)->getSharedPreferences("prefs",0).edit().putLong("instagram_promo_time",System.currentTimeMillis()).apply())
+                .show();
+        },1800);
+    }
+
+    private void loadChannelLogo(String imageUrl, ImageView target, String channelName){
+        if(imageUrl==null || imageUrl.trim().isEmpty()){ target.setImageDrawable(null); target.setBackground(shape(0xFF292044,13,0)); target.setImageResource(android.R.drawable.ic_media_play); return; }
+        new Thread(()->{
+            try{
+                HttpURLConnection c=(HttpURLConnection)new URL(imageUrl).openConnection();
+                c.setConnectTimeout(7000); c.setReadTimeout(7000); c.setInstanceFollowRedirects(true);
+                Bitmap bitmap=BitmapFactory.decodeStream(c.getInputStream()); c.disconnect();
+                if(bitmap!=null)runOnUiThread(()->{target.setBackground(shape(0xFF292044,13,0));target.setImageDrawable(new BitmapDrawable(getResources(),bitmap));target.setScaleType(ImageView.ScaleType.CENTER_CROP);});
+            }catch(Exception ignored){}
+        }).start();
+    }
+}
