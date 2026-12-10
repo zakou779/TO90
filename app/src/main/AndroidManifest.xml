@@ -20,9 +20,9 @@
             android:stopWithTask="false"
             android:foregroundServiceType="dataSync" />
 
-        <activity
-            android:name=".XtreamActivity"
-            android:exported="false" />
+        <activity android:name=".XtreamActivity" android:exported="false" />
+        <activity android:name=".MediaActivity" android:exported="false" />
+        <activity android:name=".WebPlayerActivity" android:exported="false" />
 
         <activity
             android:name=".PlayerActivity"

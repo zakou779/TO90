@@ -76,6 +76,9 @@ public class MainActivity extends Activity {
         TextView hero=text("شاهد العالم مباشرة مع زكريا TV",20,Color.WHITE,true);
         hero.setPadding(0,dp(24),0,dp(5)); page.addView(hero);
         TextView sub=text("قنواتك المفضلة في مكان واحد • بث مباشر",13,0xFFB6B3CE,false); page.addView(sub);
+        Button mediaHub=new Button(this); mediaHub.setText("🎬  الأفلام والمسلسلات والأنمي"); mediaHub.setAllCaps(false); mediaHub.setTextColor(Color.WHITE); mediaHub.setTextSize(15); mediaHub.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF6421C8));
+        LinearLayout.LayoutParams mediaParams=new LinearLayout.LayoutParams(-1,dp(50)); mediaParams.topMargin=dp(13); page.addView(mediaHub,mediaParams);
+        mediaHub.setOnClickListener(v->startActivity(new Intent(this,MediaActivity.class)));
         search=new EditText(this); search.setSingleLine(true); search.setTextColor(lightTheme ? 0xFF252039 : Color.WHITE); search.setHintTextColor(lightTheme ? 0xFF77718A : 0xFF88869F);
         search.setHint("ابحث عن قناة..."); search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         search.setPadding(dp(15),0,dp(15),0); search.setBackground(shape(0xFF17172A,15,0xFF34235C));
