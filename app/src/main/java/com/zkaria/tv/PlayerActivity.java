@@ -24,8 +24,10 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.PlayerView;
+import androidx.media3.ui.AspectRatioFrameLayout;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -34,6 +36,7 @@ import java.util.Locale;
 
 public class PlayerActivity extends AppCompatActivity {
     private ExoPlayer player;
+    private DefaultTrackSelector trackSelector;
     private PlayerView playerView;
     private FrameLayout videoFrame;
     private LinearLayout root, topBar, infoPanel, serverPanel, actionBar;
@@ -212,10 +215,19 @@ public class PlayerActivity extends AppCompatActivity {
                 .setReadTimeoutMs(30000)
                 .setAllowCrossProtocolRedirects(true);
 
+        trackSelector = new DefaultTrackSelector(this);
+        int quality=getSharedPreferences("zkaria_settings",0).getInt("quality",0);
+        if(quality==1)trackSelector.setParameters(trackSelector.buildUponParameters().setMaxVideoSize(854,480));
+        else if(quality==2)trackSelector.setParameters(trackSelector.buildUponParameters().setMaxVideoSize(1280,720));
+        else if(quality==3)trackSelector.setParameters(trackSelector.buildUponParameters().setMaxVideoSize(1920,1080));
         player = new ExoPlayer.Builder(this)
+                .setTrackSelector(trackSelector)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(httpFactory))
                 .build();
         player.setHandleAudioBecomingNoisy(true);
+        int speedIndex=getSharedPreferences("zkaria_settings",0).getInt("speed",0);
+        float[] speeds={1.0f,0.75f,1.25f,1.5f,2.0f};
+        player.setPlaybackSpeed(speeds[Math.max(0,Math.min(speedIndex,speeds.length-1))]);
         player.addListener(new Player.Listener() {
             @Override
             public void onPlaybackStateChanged(int playbackState) {
@@ -262,11 +274,14 @@ public class PlayerActivity extends AppCompatActivity {
             MediaItem.Builder item = new MediaItem.Builder().setUri(url);
             String lower = url.toLowerCase(Locale.ROOT);
             if (lower.contains(".m3u8") || lower.contains("m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
+            else if (lower.contains(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD);
             player.stop();
             player.clearMediaItems();
             player.setMediaItem(item.build());
             player.prepare();
-            player.play();
+            boolean autoplay=getSharedPreferences("zkaria_settings",0).getBoolean("autoplay",true);
+            if(autoplay)player.play();
+            else status.setText("تم تجهيز الفيديو. اضغط تشغيل للبدء.");
             selectedServer = index;
         } catch (Exception e) {
             status.setText("خطأ في تجهيز البث: " + e.getMessage());
@@ -329,13 +344,15 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     private void showPlayerOptions() {
-        String[] options = {"وضع التلفاز — شاشة كاملة", "شاشة عائمة فوق التطبيقات", "إعادة تشغيل القناة"};
+        String[] options = {"وضع التلفاز — شاشة كاملة", "شاشة عائمة فوق التطبيقات", "سرعة التشغيل", "ملاءمة الصورة: Fit / Fill / Zoom", "إعادة تشغيل القناة"};
         new android.app.AlertDialog.Builder(this)
                 .setTitle("إعدادات المشغل")
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) toggleFullScreen();
                     else if (which == 1) enterPip();
-                    else if (which == 2 && selectedServer >= 0) playServer(selectedServer);
+                    else if (which == 2) chooseSpeed();
+                    else if (which == 3) chooseResizeMode();
+                    else if (which == 4 && selectedServer >= 0) playServer(selectedServer);
                 }).setNegativeButton("إغلاق", null).show();
     }
 

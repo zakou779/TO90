@@ -9,7 +9,8 @@
 
     <application
         android:allowBackup="true"
-        android:label="Zkaria TV"
+        android:label="ZAKARIA TV"
+        android:icon="@drawable/ic_launcher"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true"
         android:supportsRtl="true">
@@ -21,6 +22,7 @@
             android:foregroundServiceType="dataSync" />
 
         <activity android:name=".XtreamActivity" android:exported="false" />
+        <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".MediaActivity" android:exported="false" />
         <activity android:name=".WebPlayerActivity" android:exported="false" />
 

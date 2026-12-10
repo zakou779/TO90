@@ -1,24 +1,14 @@
-Application name: Zkaria TV
+Application name: ZAKARIA TV
+Project name: ZAKARIA_TV_ULTRA
 Package / namespace / applicationId: com.zkaria.tv
-
-Java source:
-app/src/main/java/com/zkaria/tv/MainActivity.java
-app/src/main/java/com/zkaria/tv/PlayerActivity.java
-
-Build environment:
-- Code On The Go 26.41 compatible project configuration
-- Android SDK platform 36
-- Android Build Tools 36.0.0
-- Java source/target compatibility 17
-- Android Gradle Plugin 8.10.1
-- Gradle 8.11.1
-- Minimum Android API 23 (Android 6.0)
-- Target API 35
-
-Media3:
-- media3-exoplayer 1.5.1
-- media3-exoplayer-hls 1.5.1
-- media3-ui 1.5.1
-- media3-datasource 1.5.1
-
-All Media3 artifacts use the same version to avoid dependency conflicts.
+Version: 3.0 (versionCode 7)
+Language: Java
+UI: Java-generated layouts + XML resources
+CoGo target: 26.41
+compileSdk: 36
+Build Tools: 36.0.0
+minSdk: 23
+targetSdk: 35
+Gradle plugin: 8.10.1
+Gradle runtime: JDK 21.0.10 supported; Java source/target 17 for Android compatibility
+Media3: 1.5.1 (ExoPlayer, HLS, DASH, UI, DataSource; all modules aligned)

@@ -11,6 +11,7 @@ import org.json.*;
 import java.net.*;
 import java.io.*;
 import java.util.*;
+import android.util.LruCache;
 
 public class MediaActivity extends Activity {
     private static final String BASE="https://fashd.com/faselhd15/public/api";
@@ -23,6 +24,12 @@ public class MediaActivity extends Activity {
     private int page=1;
     private String section="movies";
     private int purple=0xFF7C3AED;
+    private volatile HttpURLConnection activeConnection;
+    private volatile Thread activeTask;
+    private static final LruCache<String,Bitmap> IMAGE_CACHE = new LruCache<String,Bitmap>(6*1024*1024) {
+        @Override protected int sizeOf(String key,Bitmap value){return value.getByteCount();}
+    };
+    public static void clearImageCache(){IMAGE_CACHE.evictAll();}
     private int dp(float x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
     private TextView txt(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,1);return t;}
     private GradientDrawable bg(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));d.setStroke(dp(1),0xFF35264F);return d;}
@@ -47,12 +54,37 @@ public class MediaActivity extends Activity {
         setContentView(root);
     }
     private JSONObject get(String path)throws Exception{
+        android.content.SharedPreferences cache=getSharedPreferences("media_api_cache",0);
+        String key="j_"+Integer.toHexString(path.hashCode());
+        String cached=cache.getString(key,null);
+        long cachedAt=cache.getLong(key+"_time",0L);
+        if(cached!=null && System.currentTimeMillis()-cachedAt<180000L){
+            try{return new JSONObject(cached);}catch(Exception ignored){}
+        }
         HttpURLConnection c=(HttpURLConnection)new URL(BASE+"/"+path).openConnection();
+        activeConnection=c;
         c.setConnectTimeout(15000);c.setReadTimeout(20000);c.setRequestProperty("Accept","application/json");c.setRequestProperty("authorization",AUTH);c.setRequestProperty("user-agent",UA);c.setRequestProperty("packagename","com.flech.mathquiz");
-        int code=c.getResponseCode();InputStream in=(code>=200&&code<300)?c.getInputStream():c.getErrorStream();ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);in.close();c.disconnect();
-        String s=out.toString("UTF-8");if(code<200||code>=300)throw new Exception("HTTP "+code+" "+s.substring(0,Math.min(160,s.length())));return new JSONObject(s);
+        try {
+            int code=c.getResponseCode();InputStream in=(code>=200&&code<300)?c.getInputStream():c.getErrorStream();
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            if(in!=null){byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);in.close();}
+            String body=out.toString("UTF-8");
+            if(code<200||code>=300)throw new Exception("HTTP "+code);
+            if(body.length()<450000)cache.edit().putString(key,body).putLong(key+"_time",System.currentTimeMillis()).apply();
+            return new JSONObject(body);
+        } catch(Exception networkError) {
+            if(cached!=null){try{return new JSONObject(cached);}catch(Exception ignored){}}
+            throw networkError;
+        } finally {c.disconnect();if(activeConnection==c)activeConnection=null;}
     }
-    private void async(String label,Work work){status.setText("⏳ "+label);content.removeAllViews();new Thread(()->{try{Object o=work.run();runOnUiThread(()->{status.setText("● تم الاتصال");show(o);});}catch(Exception e){runOnUiThread(()->status.setText("تعذر الاتصال: "+e.getMessage()));}}).start();}
+    private void async(String label,Work work){
+        if(activeTask!=null)activeTask.interrupt();
+        if(activeConnection!=null)activeConnection.disconnect();
+        status.setText("⏳ "+label);content.removeAllViews();
+        Thread task=new Thread(()->{try{Object o=work.run();if(!isFinishing())runOnUiThread(()->{if(!isFinishing()){status.setText("● تم الاتصال");show(o);}});}
+            catch(Exception e){if(!isFinishing())runOnUiThread(()->{if(!isFinishing())status.setText("تعذر الاتصال. تحقق من الإنترنت أو حاول مجدداً.");});}});
+        activeTask=task;task.start();
+    }
     interface Work{Object run()throws Exception;}
     private void loadList(){final String sec=section;final int pg=page;async("تحميل المحتوى...",()->{String ep=sec.equals("movies")?"genres/movies/all/"+TOKEN+"?page="+pg:sec.equals("series")?"genres/series/all/"+TOKEN+"?page="+pg:"genres/animes/all/"+TOKEN+"?page="+pg;return get(ep);});}
     private void doSearch(String q){if(q.isEmpty()){status.setText("اكتب اسم ما تريد البحث عنه");return;}async("البحث...",()->get("search/"+URLEncoder.encode(q,"UTF-8").replace("+","%20")+"|vide/"+TOKEN));}
@@ -85,5 +117,13 @@ public class MediaActivity extends Activity {
     private void play(String url,String server){if(url==null||url.trim().isEmpty())return;try{if(isDirect(url)){JSONArray a=new JSONArray();JSONObject v=new JSONObject();v.put("serverName",server);v.put("url",url);a.put(v);Intent in=new Intent(this,PlayerActivity.class);in.putExtra("channel_name",server);in.putExtra("servers",a.toString());startActivity(in);}else{Intent in=new Intent(this,WebPlayerActivity.class);in.putExtra("url",url);in.putExtra("title",server);startActivity(in);}}catch(Exception e){status.setText("خطأ: "+e.getMessage());}}
     private boolean isDirect(String u){String x=u.toLowerCase(Locale.ROOT);return x.matches("(?s).*\\.(m3u8|mp4|m4v|webm|mpd|mp3|aac)(\\?.*)?$")||x.contains(".m3u8?")||x.contains("type=m3u8")||x.contains("format=mp4");}
     private void addPoster(String u){ImageView im=new ImageView(this);im.setScaleType(ImageView.ScaleType.CENTER_CROP);content.addView(im,new LinearLayout.LayoutParams(dp(150),dp(210)));loadImage(u,im);}
-    private void loadImage(String u,ImageView im){if(u==null||!u.startsWith("http"))return;new Thread(()->{try{HttpURLConnection c=(HttpURLConnection)new URL(u).openConnection();c.setConnectTimeout(8000);c.setReadTimeout(8000);Bitmap b=BitmapFactory.decodeStream(c.getInputStream());c.disconnect();if(b!=null)runOnUiThread(()->im.setImageBitmap(b));}catch(Exception ignored){}}).start();}
+    private void loadImage(String u,ImageView im){
+        if(u==null||!(u.startsWith("http://")||u.startsWith("https://")))return;
+        Bitmap cached=IMAGE_CACHE.get(u);if(cached!=null){im.setImageBitmap(cached);return;}
+        im.setTag(u);new Thread(()->{HttpURLConnection c=null;try{
+            c=(HttpURLConnection)new URL(u).openConnection();c.setConnectTimeout(8000);c.setReadTimeout(8000);c.setInstanceFollowRedirects(true);
+            Bitmap b=BitmapFactory.decodeStream(c.getInputStream());if(b!=null){IMAGE_CACHE.put(u,b);Bitmap result=b;runOnUiThread(()->{if(u.equals(im.getTag()))im.setImageBitmap(result);});}
+        }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}}).start();
+    }
+    @Override protected void onDestroy(){if(activeTask!=null)activeTask.interrupt();if(activeConnection!=null)activeConnection.disconnect();super.onDestroy();}
 }
