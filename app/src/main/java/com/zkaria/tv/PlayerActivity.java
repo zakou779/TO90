@@ -127,7 +127,13 @@ public class PlayerActivity extends AppCompatActivity {
         playerView.setUseController(true);
         playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS);
         playerView.setKeepScreenOn(true);
-        playerView.setResizeMode(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        int savedResizeMode = getSharedPreferences("zkaria_settings", MODE_PRIVATE)
+                .getInt("resize_mode", androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        if (savedResizeMode < androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT ||
+                savedResizeMode > androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM) {
+            savedResizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT;
+        }
+        playerView.setResizeMode(savedResizeMode);
         FrameLayout.LayoutParams videoParams = new FrameLayout.LayoutParams(-1, -1);
         videoFrame.addView(playerView, videoParams);
 
@@ -225,9 +231,9 @@ public class PlayerActivity extends AppCompatActivity {
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(httpFactory))
                 .build();
         player.setHandleAudioBecomingNoisy(true);
-        int speedIndex=getSharedPreferences("zkaria_settings",0).getInt("speed",0);
-        float[] speeds={1.0f,0.75f,1.25f,1.5f,2.0f};
-        player.setPlaybackSpeed(speeds[Math.max(0,Math.min(speedIndex,speeds.length-1))]);
+        int speedIndex = getSharedPreferences("zkaria_settings", MODE_PRIVATE).getInt("speed", 2);
+        float[] speeds = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
+        player.setPlaybackSpeed(speeds[Math.max(0, Math.min(speedIndex, speeds.length - 1))]);
         player.addListener(new Player.Listener() {
             @Override
             public void onPlaybackStateChanged(int playbackState) {
@@ -286,6 +292,76 @@ public class PlayerActivity extends AppCompatActivity {
         } catch (Exception e) {
             status.setText("خطأ في تجهيز البث: " + e.getMessage());
         }
+    }
+
+    /** Opens the playback-speed selector and stores the selected value. */
+    private void chooseSpeed() {
+        if (player == null) {
+            Toast.makeText(this, "المشغل غير جاهز حالياً.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final float[] speeds = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
+        final String[] labels = {"0.5x", "0.75x", "1.0x (عادي)", "1.25x", "1.5x", "2.0x"};
+        int currentIndex = 2;
+        float currentSpeed = player.getPlaybackParameters().speed;
+        for (int i = 0; i < speeds.length; i++) {
+            if (Math.abs(speeds[i] - currentSpeed) < 0.01f) {
+                currentIndex = i;
+                break;
+            }
+        }
+
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("سرعة التشغيل")
+                .setSingleChoiceItems(labels, currentIndex, (dialog, which) -> {
+                    if (which >= 0 && which < speeds.length && player != null) {
+                        player.setPlaybackSpeed(speeds[which]);
+                        getSharedPreferences("zkaria_settings", MODE_PRIVATE)
+                                .edit().putInt("speed", which).apply();
+                        Toast.makeText(this, "سرعة التشغيل: " + labels[which], Toast.LENGTH_SHORT).show();
+                    }
+                    dialog.dismiss();
+                })
+                .setNegativeButton("إغلاق", null)
+                .show();
+    }
+
+    /** Changes the video aspect ratio mode: Fit, Fill (stretch), or Zoom (crop). */
+    private void chooseResizeMode() {
+        if (playerView == null) {
+            Toast.makeText(this, "واجهة الفيديو غير جاهزة.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final int[] modes = {
+                AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                AspectRatioFrameLayout.RESIZE_MODE_FILL,
+                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        };
+        final String[] labels = {"Fit — احتواء كامل", "Fill — ملء الشاشة", "Zoom — تكبير وقص"};
+        int currentMode = getSharedPreferences("zkaria_settings", MODE_PRIVATE)
+                .getInt("resize_mode", AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        int selected = 0;
+        for (int i = 0; i < modes.length; i++) {
+            if (modes[i] == currentMode) {
+                selected = i;
+                break;
+            }
+        }
+
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("ملاءمة الصورة")
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    if (which >= 0 && which < modes.length && playerView != null) {
+                        playerView.setResizeMode(modes[which]);
+                        getSharedPreferences("zkaria_settings", MODE_PRIVATE)
+                                .edit().putInt("resize_mode", modes[which]).apply();
+                    }
+                    dialog.dismiss();
+                })
+                .setNegativeButton("إغلاق", null)
+                .show();
     }
 
     private void toggleFullScreen() {
