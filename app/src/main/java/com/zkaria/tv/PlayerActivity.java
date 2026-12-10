@@ -33,10 +33,13 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.Locale;
+import java.util.HashMap;
+import java.util.Map;
 
 public class PlayerActivity extends AppCompatActivity {
     private ExoPlayer player;
     private DefaultTrackSelector trackSelector;
+    private DefaultHttpDataSource.Factory httpFactory;
     private PlayerView playerView;
     private FrameLayout videoFrame;
     private LinearLayout root, topBar, infoPanel, serverPanel, actionBar;
@@ -215,8 +218,8 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     private void createPlayer() {
-        DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
-                .setUserAgent("ZkariaTV/2.0 (Android)")
+        httpFactory = new DefaultHttpDataSource.Factory()
+                .setUserAgent("ZkariaTV/3.0 (Android)")
                 .setConnectTimeoutMs(20000)
                 .setReadTimeoutMs(30000)
                 .setAllowCrossProtocolRedirects(true);
@@ -276,6 +279,17 @@ public class PlayerActivity extends AppCompatActivity {
             return;
         }
         try {
+            Map<String,String> requestHeaders = new HashMap<>();
+            JSONObject headers = server.optJSONObject("headers");
+            if (headers != null) {
+                java.util.Iterator<String> keys = headers.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    String value = headers.optString(key, "");
+                    if (!value.isEmpty()) requestHeaders.put(key, value);
+                }
+            }
+            httpFactory.setDefaultRequestProperties(requestHeaders);
             status.setText("⏳ جاري الاتصال بـ " + server.optString("serverName", "السيرفر"));
             MediaItem.Builder item = new MediaItem.Builder().setUri(url);
             String lower = url.toLowerCase(Locale.ROOT);

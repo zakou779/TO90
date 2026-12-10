@@ -35,8 +35,9 @@ public class SettingsActivity extends Activity {
         body.addView(label("الخصوصية وحماية صفحات المشاهدة",17,true));
         addSwitch(body,"حظر نطاقات الإعلانات والمتتبعات المعروفة","block_ads",true);
         addSwitch(body,"الحماية من النوافذ المنبثقة","block_popups",true);
+        addSwitch(body,"طلب موافقتك قبل الانتقال إلى نطاق خارجي","confirm_external",true);
         addSwitch(body,"حماية التحويلات الخارجية","protect_redirects",true);
-        TextView warning=label("ملاحظة: الحماية لا تضمن إزالة كل إعلانات المواقع، ويتم فتح تحويلات HTTP(S) الخاصة بمشغلات الفيديو داخل التطبيق دون نوافذ تأكيد متكررة. النوافذ المنبثقة والبروتوكولات الخارجية غير المسموح بها تبقى محظورة.",12,false);
+        TextView warning=label("ملاحظة: الحماية لا تضمن إزالة كل إعلانات المواقع، وقد تعتمد بعض المشغلات على نطاقات خارجية لتشغيل الفيديو. لن يتم تجاوز أنظمة حماية المواقع.",12,false);
         warning.setTextColor(0xFFB9B2CC);warning.setPadding(dp(10),dp(10),dp(10),dp(14));body.addView(warning);
         body.addView(label("التخزين والبيانات",17,true));
         Button cache=button("مسح Cache التطبيق");body.addView(cache);cache.setOnClickListener(v->{deleteContents(getCacheDir());getSharedPreferences("media_api_cache",0).edit().clear().apply();MediaActivity.clearImageCache();Toast.makeText(this,"تم مسح Cache التطبيق",Toast.LENGTH_SHORT).show();});

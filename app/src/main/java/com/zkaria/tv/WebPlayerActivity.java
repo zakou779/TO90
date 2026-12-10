@@ -13,6 +13,8 @@ import java.util.Locale;
 public class WebPlayerActivity extends Activity {
     private WebView web;
     private TextView state;
+    private String originHost="";
+    private String approvedHost="";
     private android.content.SharedPreferences prefs;
     private int dp(float x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
 
@@ -21,6 +23,7 @@ public class WebPlayerActivity extends Activity {
         getWindow().setStatusBarColor(0xFF090914);getWindow().setNavigationBarColor(0xFF090914);
         String url=getIntent().getStringExtra("url");
         if(url==null||!isHttp(url)){finish();return;}
+        try{originHost=Uri.parse(url).getHost();}catch(Exception ignored){}
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(Color.BLACK);
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setPadding(dp(10),dp(5),dp(10),dp(5));
         Button back=new Button(this);back.setText("‹ رجوع");back.setAllCaps(false);top.addView(back);back.setOnClickListener(v->finish());
@@ -35,15 +38,6 @@ public class WebPlayerActivity extends Activity {
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return handleNavigation(v,r.getUrl().toString());}
             @Override public boolean shouldOverrideUrlLoading(WebView v,String u){return handleNavigation(v,u);}
-            @Override public void onPageStarted(WebView v,String u,android.graphics.Bitmap favicon){
-                if(prefs.getBoolean("block_ads",true)){
-                    String host="";try{host=Uri.parse(u).getHost();}catch(Exception ignored){}
-                    if(host!=null && isBlocked(host.toLowerCase(Locale.ROOT))){
-                        v.stopLoading();state.setText("تم منع تحويل إعلاني تلقائياً.");
-                        if(v.canGoBack())v.goBack();
-                    }
-                }
-            }
             @Override public void onPageFinished(WebView v,String u){state.setText("صفحة المشاهدة جاهزة • إذا لم يعمل الرابط جرّب سيرفراً آخر.");}
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
                 if(prefs.getBoolean("block_ads",true)){
@@ -64,21 +58,21 @@ public class WebPlayerActivity extends Activity {
         if(!isHttp(u)){state.setText("تم منع فتح تطبيق أو بروتوكول خارجي تلقائياً.");return true;}
         String host="";try{host=Uri.parse(u).getHost();}catch(Exception ignored){}
         if(host==null)return true;
-        if(prefs.getBoolean("block_ads",true) && isBlocked(host.toLowerCase(Locale.ROOT))){
-            state.setText("تم حظر نطاق إعلاني معروف.");
-            return true;
+        if(approvedHost.equalsIgnoreCase(host)){approvedHost="";return false;}
+        boolean different=originHost!=null&&!originHost.isEmpty()&&!host.equalsIgnoreCase(originHost);
+        if(different&&prefs.getBoolean("confirm_external",true)){
+            final String target=u, targetHost=host;
+            new AlertDialog.Builder(this).setTitle("الانتقال إلى موقع خارجي؟")
+                .setMessage("الرابط يفتح نطاقاً مختلفاً:\n"+targetHost+"\nهل تريد المتابعة داخل مشغل الويب؟")
+                .setNegativeButton("إلغاء",(d,w)->state.setText("تم إلغاء الانتقال الخارجي."))
+                .setPositiveButton("متابعة",(d,w)->{approvedHost=targetHost;web.loadUrl(target);})
+                .show();return true;
         }
-        // Video hosts commonly redirect to a different domain. Keep HTTP(S)
-        // navigation inside this WebView without interrupting playback with
-        // repeated confirmation dialogs. Non-web schemes remain blocked above.
         return false;
     }
     private boolean isBlocked(String h){
-        String[] domains={"doubleclick.net","googlesyndication.com","googleadservices.com","adservice.google.","google-analytics.com","googletagmanager.com","popads.net","popcash.net","popunder.net","exoclick.com","adsterra.com","propellerads.com","trafficjunky.net","taboola.com","outbrain.com","adf.ly","ouo.io","linkvertise.com","clk.sh","onclickads.net","hilltopads.net","monetag.com","admaven.com"," juicyads.com","trafficstars.com","zeropark.com","pushground.com","richpush.io"};
-        for(String d:domains)if(h.equals(d)||h.endsWith("."+d)||h.contains(d))return true;
-        String[] markers={"adserver","adservice","adsystem","popunder","popup","trackercdn","tracking-ad","clickunder","push-notification","traffic-hub"};
-        for(String marker:markers)if(h.contains(marker))return true;
-        return false;
+        String[] domains={"doubleclick.net","googlesyndication.com","googleadservices.com","adservice.google.","popads.net","popcash.net","exoclick.com","adsterra.com","propellerads.com","trafficjunky.net","taboola.com","outbrain.com"};
+        for(String d:domains)if(h.equals(d)||h.endsWith("."+d)||h.contains(d))return true;return false;
     }
     @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}
     @Override protected void onDestroy(){if(web!=null){web.stopLoading();web.loadUrl("about:blank");web.clearHistory();web.removeAllViews();web.destroy();web=null;}super.onDestroy();}
