@@ -24,20 +24,19 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.PlayerView;
+import androidx.media3.ui.AspectRatioFrameLayout;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.Locale;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.Map;
 
 public class PlayerActivity extends AppCompatActivity {
     private ExoPlayer player;
-    private DefaultHttpDataSource.Factory httpFactory;
+    private DefaultTrackSelector trackSelector;
     private PlayerView playerView;
     private FrameLayout videoFrame;
     private LinearLayout root, topBar, infoPanel, serverPanel, actionBar;
@@ -128,7 +127,13 @@ public class PlayerActivity extends AppCompatActivity {
         playerView.setUseController(true);
         playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS);
         playerView.setKeepScreenOn(true);
-        playerView.setResizeMode(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        int savedResizeMode = getSharedPreferences("zkaria_settings", MODE_PRIVATE)
+                .getInt("resize_mode", androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        if (savedResizeMode < androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT ||
+                savedResizeMode > androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM) {
+            savedResizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT;
+        }
+        playerView.setResizeMode(savedResizeMode);
         FrameLayout.LayoutParams videoParams = new FrameLayout.LayoutParams(-1, -1);
         videoFrame.addView(playerView, videoParams);
 
@@ -210,16 +215,25 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     private void createPlayer() {
-        httpFactory = new DefaultHttpDataSource.Factory()
-                .setUserAgent("ZAKARIA-TV/2.3 (Android)")
+        DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
+                .setUserAgent("ZkariaTV/2.0 (Android)")
                 .setConnectTimeoutMs(20000)
                 .setReadTimeoutMs(30000)
                 .setAllowCrossProtocolRedirects(true);
 
+        trackSelector = new DefaultTrackSelector(this);
+        int quality=getSharedPreferences("zkaria_settings",0).getInt("quality",0);
+        if(quality==1)trackSelector.setParameters(trackSelector.buildUponParameters().setMaxVideoSize(854,480));
+        else if(quality==2)trackSelector.setParameters(trackSelector.buildUponParameters().setMaxVideoSize(1280,720));
+        else if(quality==3)trackSelector.setParameters(trackSelector.buildUponParameters().setMaxVideoSize(1920,1080));
         player = new ExoPlayer.Builder(this)
+                .setTrackSelector(trackSelector)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(httpFactory))
                 .build();
         player.setHandleAudioBecomingNoisy(true);
+        int speedIndex = getSharedPreferences("zkaria_settings", MODE_PRIVATE).getInt("speed", 2);
+        float[] speeds = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
+        player.setPlaybackSpeed(speeds[Math.max(0, Math.min(speedIndex, speeds.length - 1))]);
         player.addListener(new Player.Listener() {
             @Override
             public void onPlaybackStateChanged(int playbackState) {
@@ -263,27 +277,91 @@ public class PlayerActivity extends AppCompatActivity {
         }
         try {
             status.setText("⏳ جاري الاتصال بـ " + server.optString("serverName", "السيرفر"));
-            JSONObject headerObject = server.optJSONObject("headers");
-            if (headerObject != null) {
-                Map<String, String> requestHeaders = new HashMap<>();
-                Iterator<String> keys = headerObject.keys();
-                while (keys.hasNext()) { String key = keys.next(); String value = headerObject.optString(key, ""); if (!value.isEmpty()) requestHeaders.put(key, value); }
-                httpFactory.setDefaultRequestProperties(requestHeaders);
-            } else {
-                httpFactory.setDefaultRequestProperties(new HashMap<String, String>());
-            }
             MediaItem.Builder item = new MediaItem.Builder().setUri(url);
             String lower = url.toLowerCase(Locale.ROOT);
             if (lower.contains(".m3u8") || lower.contains("m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
+            else if (lower.contains(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD);
             player.stop();
             player.clearMediaItems();
             player.setMediaItem(item.build());
             player.prepare();
-            player.play();
+            boolean autoplay=getSharedPreferences("zkaria_settings",0).getBoolean("autoplay",true);
+            if(autoplay)player.play();
+            else status.setText("تم تجهيز الفيديو. اضغط تشغيل للبدء.");
             selectedServer = index;
         } catch (Exception e) {
             status.setText("خطأ في تجهيز البث: " + e.getMessage());
         }
+    }
+
+    /** Opens the playback-speed selector and stores the selected value. */
+    private void chooseSpeed() {
+        if (player == null) {
+            Toast.makeText(this, "المشغل غير جاهز حالياً.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final float[] speeds = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
+        final String[] labels = {"0.5x", "0.75x", "1.0x (عادي)", "1.25x", "1.5x", "2.0x"};
+        int currentIndex = 2;
+        float currentSpeed = player.getPlaybackParameters().speed;
+        for (int i = 0; i < speeds.length; i++) {
+            if (Math.abs(speeds[i] - currentSpeed) < 0.01f) {
+                currentIndex = i;
+                break;
+            }
+        }
+
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("سرعة التشغيل")
+                .setSingleChoiceItems(labels, currentIndex, (dialog, which) -> {
+                    if (which >= 0 && which < speeds.length && player != null) {
+                        player.setPlaybackSpeed(speeds[which]);
+                        getSharedPreferences("zkaria_settings", MODE_PRIVATE)
+                                .edit().putInt("speed", which).apply();
+                        Toast.makeText(this, "سرعة التشغيل: " + labels[which], Toast.LENGTH_SHORT).show();
+                    }
+                    dialog.dismiss();
+                })
+                .setNegativeButton("إغلاق", null)
+                .show();
+    }
+
+    /** Changes the video aspect ratio mode: Fit, Fill (stretch), or Zoom (crop). */
+    private void chooseResizeMode() {
+        if (playerView == null) {
+            Toast.makeText(this, "واجهة الفيديو غير جاهزة.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final int[] modes = {
+                AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                AspectRatioFrameLayout.RESIZE_MODE_FILL,
+                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        };
+        final String[] labels = {"Fit — احتواء كامل", "Fill — ملء الشاشة", "Zoom — تكبير وقص"};
+        int currentMode = getSharedPreferences("zkaria_settings", MODE_PRIVATE)
+                .getInt("resize_mode", AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        int selected = 0;
+        for (int i = 0; i < modes.length; i++) {
+            if (modes[i] == currentMode) {
+                selected = i;
+                break;
+            }
+        }
+
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("ملاءمة الصورة")
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    if (which >= 0 && which < modes.length && playerView != null) {
+                        playerView.setResizeMode(modes[which]);
+                        getSharedPreferences("zkaria_settings", MODE_PRIVATE)
+                                .edit().putInt("resize_mode", modes[which]).apply();
+                    }
+                    dialog.dismiss();
+                })
+                .setNegativeButton("إغلاق", null)
+                .show();
     }
 
     private void toggleFullScreen() {
@@ -342,13 +420,15 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     private void showPlayerOptions() {
-        String[] options = {"وضع التلفاز — شاشة كاملة", "شاشة عائمة فوق التطبيقات", "إعادة تشغيل القناة"};
+        String[] options = {"وضع التلفاز — شاشة كاملة", "شاشة عائمة فوق التطبيقات", "سرعة التشغيل", "ملاءمة الصورة: Fit / Fill / Zoom", "إعادة تشغيل القناة"};
         new android.app.AlertDialog.Builder(this)
                 .setTitle("إعدادات المشغل")
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) toggleFullScreen();
                     else if (which == 1) enterPip();
-                    else if (which == 2 && selectedServer >= 0) playServer(selectedServer);
+                    else if (which == 2) chooseSpeed();
+                    else if (which == 3) chooseResizeMode();
+                    else if (which == 4 && selectedServer >= 0) playServer(selectedServer);
                 }).setNegativeButton("إغلاق", null).show();
     }
 
