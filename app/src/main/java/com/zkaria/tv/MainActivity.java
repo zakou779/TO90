@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
         favorites.addAll(getSharedPreferences("prefs",0).getStringSet("favorites",new HashSet<String>()));
         lightTheme = getSharedPreferences("prefs",0).getBoolean("light_theme", false);
         buildUI();
+        maybeShowInstagramPromo();
         loadNetworks();
     }
 
@@ -72,22 +73,12 @@ public class MainActivity extends Activity {
         names.addView(text("عالم الترفيه والمشاهدة بين يديك",12,0xFFAAA9C2,false)); top.addView(names,new LinearLayout.LayoutParams(0,-2,1));
         TextView settings=text("⚙",25,0xFFB45CFF,true); settings.setPadding(dp(12),dp(8),dp(5),dp(8));
         settings.setOnClickListener(v->showSettings()); top.addView(settings); page.addView(top);
-        LinearLayout heroCard=new LinearLayout(this); heroCard.setOrientation(1);
-        heroCard.setPadding(dp(18),dp(19),dp(18),dp(18));
-        GradientDrawable heroBg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF32105E,0xFF172A58,0xFF11111F}); heroBg.setCornerRadius(dp(22));
-        heroBg.setStroke(dp(1),0xFF6940A0); heroCard.setBackground(heroBg);
-        TextView heroTag=text("ZAKARIA ORIGINAL EXPERIENCE",10,0xFFE1C8FF,true);
-        heroCard.addView(heroTag);
-        TextView hero=text("كل ما تحب مشاهدته\nفي مكان واحد",24,Color.WHITE,true);
-        hero.setPadding(0,dp(9),0,dp(6)); heroCard.addView(hero);
-        TextView sub=text("قنوات مباشرة • أفلام • مسلسلات • أنمي",12,0xFFD0C8E7,false); heroCard.addView(sub);
-        Button mediaHub=new Button(this); mediaHub.setText("▶  اكتشف مكتبة المشاهدة"); mediaHub.setAllCaps(false); mediaHub.setTextColor(Color.WHITE); mediaHub.setTextSize(14); mediaHub.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF7C3AED));
-        LinearLayout.LayoutParams mediaParams=new LinearLayout.LayoutParams(-1,dp(48)); mediaParams.topMargin=dp(15); heroCard.addView(mediaHub,mediaParams);
+        TextView hero=text("شاهد العالم مباشرة مع زكريا TV",20,Color.WHITE,true);
+        hero.setPadding(0,dp(24),0,dp(5)); page.addView(hero);
+        TextView sub=text("قنواتك المفضلة في مكان واحد • بث مباشر",13,0xFFB6B3CE,false); page.addView(sub);
+        Button mediaHub=new Button(this); mediaHub.setText("🎬  الأفلام والمسلسلات والأنمي"); mediaHub.setAllCaps(false); mediaHub.setTextColor(Color.WHITE); mediaHub.setTextSize(15); mediaHub.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF6421C8));
+        LinearLayout.LayoutParams mediaParams=new LinearLayout.LayoutParams(-1,dp(50)); mediaParams.topMargin=dp(13); page.addView(mediaHub,mediaParams);
         mediaHub.setOnClickListener(v->startActivity(new Intent(this,MediaActivity.class)));
-        LinearLayout.LayoutParams heroLp=new LinearLayout.LayoutParams(-1,-2); heroLp.topMargin=dp(17); page.addView(heroCard,heroLp);
-        TextView liveHeading=text("قنوات البث المباشر",18,Color.WHITE,true); liveHeading.setPadding(0,dp(18),0,dp(3)); page.addView(liveHeading);
-        TextView liveSub=text("اختر باقتك واستمتع بالمشاهدة",12,0xFFB6B3CE,false); page.addView(liveSub);
         search=new EditText(this); search.setSingleLine(true); search.setTextColor(lightTheme ? 0xFF252039 : Color.WHITE); search.setHintTextColor(lightTheme ? 0xFF77718A : 0xFF88869F);
         search.setHint("ابحث عن قناة..."); search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         search.setPadding(dp(15),0,dp(15),0); search.setBackground(shape(0xFF17172A,15,0xFF34235C));
@@ -104,18 +95,7 @@ public class MainActivity extends Activity {
         list=new LinearLayout(this); list.setOrientation(1); page.addView(list);
         TextView footer=text("صُنع بكل فخر بواسطة زكريا  ✦",12,0xFF8D83AA,false);
         footer.setGravity(Gravity.CENTER); footer.setPadding(0,dp(22),0,dp(10)); page.addView(footer);
-        addBottomNavigation();
         setContentView(root);
-    }
-
-    private void addBottomNavigation(){
-        LinearLayout nav=new LinearLayout(this); nav.setGravity(Gravity.CENTER); nav.setPadding(dp(4),dp(7),dp(4),dp(7));
-        GradientDrawable nbg=new GradientDrawable(); nbg.setColor(0xFF11101D); nbg.setCornerRadius(dp(18)); nbg.setStroke(dp(1),0xFF302448); nav.setBackground(nbg);
-        String[] labels={"⌂\nالرئيسية","▣\nالأفلام","▤\nالمسلسلات","✦\nالأنمي","◉\nالقنوات"};
-        for(int i=0;i<labels.length;i++){ final int tab=i; TextView item=text(labels[i],10,i==0?0xFFC69BFF:0xFFAAA4BC,true); item.setGravity(Gravity.CENTER); item.setPadding(dp(3),dp(5),dp(3),dp(5));
-            nav.addView(item,new LinearLayout.LayoutParams(0,dp(48),1)); item.setOnClickListener(v->{if(tab==0||tab==4){currentNetwork="all";favoritesOnly=false;renderChannels();}else{Intent in=new Intent(this,MediaActivity.class);in.putExtra("initial_section",tab==1?"movies":tab==2?"series":"animes");startActivity(in);}});
-        }
-        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2); np.topMargin=dp(7); root.addView(nav,np);
     }
 
     private JSONObject request(String path) throws Exception {
@@ -219,12 +199,6 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams h2 = new LinearLayout.LayoutParams(0,dp(48),1); h2.setMargins(dp(5),dp(8),0,dp(12)); themes.addView(day,h2);
         panel.addView(themes);
         night.setOnClickListener(v->setThemeMode(false,dialog)); day.setOnClickListener(v->setThemeMode(true,dialog));
-        Button xtream = new Button(this); xtream.setText("📡  Xtream Server • مشاركة القنوات للتلفاز"); styleSocial(xtream,0xFF6421C8);
-        LinearLayout.LayoutParams xp = new LinearLayout.LayoutParams(-1,dp(50)); xp.topMargin=dp(4); xp.bottomMargin=dp(12); panel.addView(xtream,xp);
-        xtream.setOnClickListener(v->{dialog.dismiss();startActivity(new Intent(this,XtreamActivity.class));});
-        Button advanced = new Button(this); advanced.setText("🛡  الإعدادات المتقدمة والخصوصية"); styleSocial(advanced,0xFF344A83);
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1,dp(48)); ap.bottomMargin=dp(10); panel.addView(advanced,ap);
-        advanced.setOnClickListener(v->{dialog.dismiss();startActivity(new Intent(this,SettingsActivity.class));});
         TextView about = text("Zkaria TV تطبيق مستقل صُمم لتجربة مشاهدة بسيطة وسريعة.\\n\\nالفكرة والتطوير: زكريا.\\n\\nشكراً لاستخدامك التطبيق؛ دعمك وملاحظاتك تساعد على تحسين الإصدارات القادمة.",13,
                 lightTheme ? 0xFF39334A : 0xFFD4CFE2,false);
         about.setPadding(dp(13),dp(12),dp(13),dp(12)); about.setBackground(shape(lightTheme?0xFFECE7F5:0xFF201A31,14,0xFF44345E)); panel.addView(about);
