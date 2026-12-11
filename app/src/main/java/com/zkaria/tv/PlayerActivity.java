@@ -50,6 +50,8 @@ public class PlayerActivity extends AppCompatActivity {
     private boolean fullScreen = false;
     private boolean inPip = false;
     private int selectedServer = -1;
+    private boolean autoFailover = false;
+    private final java.util.ArrayList<String> failedServerNames = new java.util.ArrayList<>();
 
     private int dp(float v) {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
@@ -69,6 +71,11 @@ public class PlayerActivity extends AppCompatActivity {
         } catch (Exception e) {
             servers = new JSONArray();
         }
+        autoFailover = getIntent().getBooleanExtra("auto_failover", false);
+        try {
+            JSONArray initialFailed = new JSONArray(getIntent().getStringExtra("failed_servers"));
+            for (int i=0;i<initialFailed.length();i++) failedServerNames.add(initialFailed.optString(i));
+        } catch (Exception ignored) {}
 
         buildPlayerLayout();
         createPlayer();
@@ -194,6 +201,7 @@ public class PlayerActivity extends AppCompatActivity {
         hsv.addView(serversBox);
         serverPanel.addView(hsv);
         root.addView(serverPanel, new LinearLayout.LayoutParams(-1, -2));
+        if (autoFailover) serverPanel.setVisibility(View.GONE);
 
         actionBar = new LinearLayout(this);
         actionBar.setGravity(Gravity.CENTER);
@@ -242,17 +250,39 @@ public class PlayerActivity extends AppCompatActivity {
             public void onPlaybackStateChanged(int playbackState) {
                 if (status == null) return;
                 if (playbackState == Player.STATE_BUFFERING) status.setText("⏳ جاري تحميل البث...");
-                else if (playbackState == Player.STATE_READY) status.setText("● البث يعمل الآن");
+                else if (playbackState == Player.STATE_READY) status.setText("● البث يعمل الآن عبر "+currentServerName());
                 else if (playbackState == Player.STATE_ENDED) status.setText("انتهى البث.");
-                else if (playbackState == Player.STATE_IDLE) status.setText("المشغل جاهز.");
+                else if (playbackState == Player.STATE_IDLE && !autoFailover) status.setText("المشغل جاهز.");
             }
 
             @Override
             public void onPlayerError(PlaybackException error) {
-                if (status != null) status.setText("تعذر تشغيل السيرفر: " + error.getErrorCodeName() + " — جرّب سيرفراً آخر.");
+                if (status == null) return;
+                if (autoFailover) {
+                    String failed=currentServerName();
+                    if(!failed.isEmpty()&&!failedServerNames.contains(failed))failedServerNames.add(failed);
+                    int next=selectedServer+1;
+                    if(next<servers.length()){
+                        status.setText("تعذر تشغيل "+failed+"؛ تجربة السيرفر التالي تلقائياً...");
+                        playerView.postDelayed(()->playServer(next),350);
+                    }else{
+                        StringBuilder report=new StringBuilder("لم يعمل أي سيرفر داخل المشغل.\nالسيرفرات التي تحتاج تحديثاً:\n");
+                        for(String name:failedServerNames)report.append("• ").append(name).append("\n");
+                        status.setText(report.toString());
+                        new android.app.AlertDialog.Builder(PlayerActivity.this)
+                                .setTitle("تقرير السيرفرات غير العاملة")
+                                .setMessage(report.toString())
+                                .setPositiveButton("حسناً",null).show();
+                    }
+                } else status.setText("تعذر تشغيل السيرفر: " + error.getErrorCodeName() + " — جرّب سيرفراً آخر.");
             }
         });
         playerView.setPlayer(player);
+    }
+
+    private String currentServerName(){
+        JSONObject current=servers!=null?servers.optJSONObject(selectedServer):null;
+        return current==null?"":current.optString("serverName","سيرفر");
     }
 
     private void buildServerButtons() {
@@ -271,6 +301,7 @@ public class PlayerActivity extends AppCompatActivity {
     private void playServer(int index) {
         JSONObject server = servers.optJSONObject(index);
         if (server == null || player == null) return;
+        selectedServer = index;
         String url = server.optString("proxyUrl", "");
         if (url.isEmpty() || "null".equals(url)) url = server.optString("url", "");
         url = url.trim();
@@ -403,7 +434,7 @@ public class PlayerActivity extends AppCompatActivity {
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
             topBar.setVisibility(View.VISIBLE);
             infoPanel.setVisibility(View.VISIBLE);
-            serverPanel.setVisibility(View.VISIBLE);
+            serverPanel.setVisibility(autoFailover ? View.GONE : View.VISIBLE);
             actionBar.setVisibility(View.VISIBLE);
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) videoFrame.getLayoutParams();
             lp.height = dp(225);
@@ -453,7 +484,7 @@ public class PlayerActivity extends AppCompatActivity {
         if (root != null) {
             topBar.setVisibility(inPip ? View.GONE : (fullScreen ? View.GONE : View.VISIBLE));
             infoPanel.setVisibility(inPip || fullScreen ? View.GONE : View.VISIBLE);
-            serverPanel.setVisibility(inPip || fullScreen ? View.GONE : View.VISIBLE);
+            serverPanel.setVisibility(inPip || fullScreen || autoFailover ? View.GONE : View.VISIBLE);
             actionBar.setVisibility(inPip || fullScreen ? View.GONE : View.VISIBLE);
         }
     }

@@ -1,15 +1,11 @@
 package com.zkaria.tv;
 
 import android.app.Activity;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.*;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.webkit.CookieManager;
-import android.webkit.WebStorage;
-import android.webkit.WebView;
 import java.io.File;
 
 /** User-controlled playback, privacy and local cache settings. */
@@ -32,16 +28,8 @@ public class SettingsActivity extends Activity {
         addSpinner(body,"الحد الأقصى لجودة الفيديو","quality",new String[]{"تلقائي","حتى 480p","حتى 720p","حتى 1080p"},0);
         addSpinner(body,"سرعة التشغيل الافتراضية","speed",new String[]{"1.0x","0.75x","1.25x","1.5x","2.0x"},0);
         addSwitch(body,"التشغيل التلقائي","autoplay",true);
-        body.addView(label("الخصوصية وحماية صفحات المشاهدة",17,true));
-        addSwitch(body,"حظر نطاقات الإعلانات والمتتبعات المعروفة","block_ads",true);
-        addSwitch(body,"الحماية من النوافذ المنبثقة","block_popups",true);
-        addSwitch(body,"طلب موافقتك قبل الانتقال إلى نطاق خارجي","confirm_external",true);
-        addSwitch(body,"حماية التحويلات الخارجية","protect_redirects",true);
-        TextView warning=label("ملاحظة: الحماية لا تضمن إزالة كل إعلانات المواقع، وقد تعتمد بعض المشغلات على نطاقات خارجية لتشغيل الفيديو. لن يتم تجاوز أنظمة حماية المواقع.",12,false);
-        warning.setTextColor(0xFFB9B2CC);warning.setPadding(dp(10),dp(10),dp(10),dp(14));body.addView(warning);
         body.addView(label("التخزين والبيانات",17,true));
         Button cache=button("مسح Cache التطبيق");body.addView(cache);cache.setOnClickListener(v->{deleteContents(getCacheDir());getSharedPreferences("media_api_cache",0).edit().clear().apply();MediaActivity.clearImageCache();Toast.makeText(this,"تم مسح Cache التطبيق",Toast.LENGTH_SHORT).show();});
-        Button web=button("مسح بيانات WebView وملفات الارتباط");body.addView(web);web.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("مسح بيانات WebView؟").setMessage("سيتم حذف Cache وملفات الارتباط وبيانات المواقع المخزنة محلياً. قد تحتاج إلى تسجيل الدخول مجدداً في بعض المواقع.").setNegativeButton("إلغاء",null).setPositiveButton("مسح", (d,w)->clearWebData()).show());
         body.addView(label("حول التطبيق",17,true));
         TextView about=label("ZAKARIA TV ULTRA\nPackage: com.zkaria.tv\nVersion: 3.0\nAndroid: 10 وما فوق\nمصادر المحتوى واتصالاتها تبقى وفق إعدادات المشروع الأصلي.",13,false);
         about.setTextColor(0xFFB9B2CC);about.setPadding(dp(10),dp(10),dp(10),dp(20));body.addView(about);
@@ -62,8 +50,4 @@ public class SettingsActivity extends Activity {
     }
     private Button button(String text){Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF5630A2));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));p.topMargin=dp(8);b.setLayoutParams(p);return b;}
     private void deleteContents(File f){if(f==null||!f.exists())return;if(f.isDirectory()){File[] files=f.listFiles();if(files!=null)for(File x:files)deleteContents(x);}else f.delete();}
-    private void clearWebData(){
-        try{WebView w=new WebView(this);w.clearCache(true);w.clearHistory();w.clearFormData();w.destroy();CookieManager.getInstance().removeAllCookies(v->{});CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData();Toast.makeText(this,"تم طلب مسح بيانات WebView",Toast.LENGTH_LONG).show();}
-        catch(Exception e){Toast.makeText(this,"تعذر مسح بعض بيانات WebView",Toast.LENGTH_LONG).show();}
-    }
 }

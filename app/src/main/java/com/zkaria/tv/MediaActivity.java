@@ -108,49 +108,83 @@ public class MediaActivity extends Activity {
         }}
     private void addPaging(){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER);Button prev=btn("السابق"),next=btn("التالي");row.addView(prev);row.addView(next);content.addView(row);prev.setOnClickListener(v->{if(page>1){page--;loadList();}});next.setOnClickListener(v->{page++;loadList();});}
     private void openDetail(String type,int id){async("تحميل التفاصيل...",()->{section=type.equals("anime")?"animes":type.equals("serie")?"series":"movies";JSONObject o=get(type.equals("movie")?"media/detail/"+id+"/"+TOKEN:type.equals("anime")?"animes/show/"+id+"/"+TOKEN:"series/show/"+id+"/"+TOKEN);return o;});}
-    private void renderMovie(JSONObject o){content.removeAllViews();content.addView(txt(o.optString("title","فيلم"),22,Color.WHITE,true));addPoster(o.optString("poster_path",""));content.addView(txt(o.optString("overview","لا يوجد وصف"),14,0xFFD0C9DE,false));content.addView(txt("روابط المشاهدة والسيرفرات",17,Color.WHITE,true));JSONArray vids=o.optJSONArray("videos");addVideoButtons(vids);}
+    private void renderMovie(JSONObject o){
+        content.removeAllViews();
+        content.addView(txt(o.optString("title","فيلم"),22,Color.WHITE,true));
+        addPoster(o.optString("poster_path",""));
+        content.addView(txt(o.optString("overview","لا يوجد وصف"),14,0xFFD0C9DE,false));
+        Button play=btn("▶ تشغيل الفيلم تلقائياً");
+        content.addView(play,new LinearLayout.LayoutParams(-1,dp(50)));
+        JSONArray vids=o.optJSONArray("videos");
+        play.setOnClickListener(v->prepareAndPlay(vids,o.optString("title","فيلم")));
+    }
     private void renderShow(JSONObject o,boolean anime){content.removeAllViews();content.addView(txt(o.optString("name",""),22,Color.WHITE,true));addPoster(o.optString("poster_path",""));content.addView(txt(o.optString("overview","لا يوجد وصف"),14,0xFFD0C9DE,false));JSONArray seasons=o.optJSONArray("seasons");if(seasons==null||seasons.length()==0){content.addView(txt("لا توجد مواسم متاحة.",13,0xFFB8B0CC,false));return;}for(int i=0;i<seasons.length();i++){JSONObject s=seasons.optJSONObject(i);if(s==null)continue;int id=s.optInt("id");Button b=btn(s.optString("name","الموسم "+(i+1)));content.addView(b,new LinearLayout.LayoutParams(-1,dp(48)));b.setOnClickListener(v->loadSeason(id,anime));}}
     private void loadSeason(int id,boolean anime){async("تحميل الحلقات...",()->{JSONObject o=get(anime?"animes/seasons/"+id+"/"+TOKEN+"?page=1":"series/season/"+id+"/"+TOKEN);JSONArray a=o.optJSONArray("episodes");if(a==null)a=o.optJSONArray("data");return a==null?new JSONArray():a;});}
-    private void renderEpisodes(JSONArray a,boolean unused,int ignored){if(a==null||a.length()==0){status.setText("لا توجد حلقات.");return;}content.removeAllViews();for(int i=0;i<a.length();i++){JSONObject ep=a.optJSONObject(i);if(ep==null)continue;LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(12),dp(10),dp(12),dp(10));box.setBackground(bg(0xFF191526,12));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);content.addView(box,p);box.addView(txt(ep.optString("name","حلقة "+(i+1)),15,Color.WHITE,true));addVideoButtonsTo(box,ep.optJSONArray("videos"));}}
-    private void addVideoButtons(JSONArray a){addVideoButtonsTo(content,a);}
-    private void addVideoButtonsTo(LinearLayout target,JSONArray a){if(a==null||a.length()==0){target.addView(txt("لا توجد روابط مشاهدة في الاستجابة.",13,0xFFB8B0CC,false));return;}for(int i=0;i<a.length();i++){JSONObject v=a.optJSONObject(i);if(v==null)continue;String url=v.optString("link","");String server=v.optString("server","سيرفر "+(i+1));Button b=btn("▶ "+server);target.addView(b,new LinearLayout.LayoutParams(-1,dp(46)));b.setOnClickListener(w->play(url,server));}}
-    private void play(String url,String server){
-        if(url==null||url.trim().isEmpty())return;
-        final String source=url.trim();
-        if(isDirect(source)){
-            openDirect(source,server,"", "");
-            return;
+    private void renderEpisodes(JSONArray a,boolean unused,int ignored){
+        if(a==null||a.length()==0){status.setText("لا توجد حلقات.");return;}
+        content.removeAllViews();
+        for(int i=0;i<a.length();i++){
+            JSONObject ep=a.optJSONObject(i);if(ep==null)continue;
+            LinearLayout box=new LinearLayout(this);box.setOrientation(1);
+            box.setPadding(dp(12),dp(10),dp(12),dp(10));box.setBackground(bg(0xFF191526,12));
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);content.addView(box,p);
+            String episodeName=ep.optString("name","حلقة "+(i+1));
+            box.addView(txt(episodeName,15,Color.WHITE,true));
+            Button play=btn("▶ تشغيل الحلقة تلقائياً");
+            box.addView(play,new LinearLayout.LayoutParams(-1,dp(46)));
+            JSONArray videos=ep.optJSONArray("videos");
+            play.setOnClickListener(v->prepareAndPlay(videos,episodeName));
         }
-        status.setText("⏳ جاري فحص سيرفر المشاهدة واستخراج الرابط...");
-        new Thread(()->{
-            try{
-                JSONObject resolved=ServerResolver.resolve(this,source);
-                String direct=resolved.optString("url","");
-                String referer=resolved.optString("referer","");
-                String ua=resolved.optString("userAgent","");
-                if(!isDirect(direct))throw new Exception("الرابط المستخرج ليس رابط بث مباشر");
-                runOnUiThread(()->openDirect(direct,server,referer,ua));
-            }catch(Exception error){
-                runOnUiThread(()->{
-                    if(isFinishing())return;
-                    status.setText("لم يدعم الاستخراج التلقائي هذا السيرفر؛ فتح صفحة المشاهدة.");
-                    Intent in=new Intent(this,WebPlayerActivity.class);
-                    in.putExtra("url",source);in.putExtra("title",server);startActivity(in);
-                });
-            }
-        },"FaselHD-Resolver").start();
     }
-    private void openDirect(String url,String server,String referer,String userAgent){
-        try{
-            JSONArray a=new JSONArray();JSONObject v=new JSONObject();
-            v.put("serverName",server);v.put("url",url);
-            JSONObject headers=new JSONObject();
-            if(referer!=null&&!referer.isEmpty())headers.put("Referer",referer);
-            if(userAgent!=null&&!userAgent.isEmpty())headers.put("User-Agent",userAgent);
-            v.put("headers",headers);a.put(v);
-            Intent in=new Intent(this,PlayerActivity.class);
-            in.putExtra("channel_name",server);in.putExtra("servers",a.toString());startActivity(in);
-        }catch(Exception e){status.setText("خطأ: "+e.getMessage());}
+
+    /** Resolve every available source in the background; only successful direct streams reach Media3. */
+    private void prepareAndPlay(JSONArray videos,String mediaTitle){
+        if(videos==null||videos.length()==0){status.setText("لا توجد مصادر تشغيل لهذا المحتوى.");return;}
+        status.setText("⏳ جاري تجربة السيرفرات تلقائياً...");
+        new Thread(()->{
+            JSONArray playable=new JSONArray();
+            JSONArray failed=new JSONArray();
+            for(int i=0;i<videos.length();i++){
+                JSONObject source=videos.optJSONObject(i);if(source==null)continue;
+                String name=source.optString("server","سيرفر "+(i+1));
+                String url=source.optString("link","").trim();
+                if(url.isEmpty()){failed.put(name);continue;}
+                try{
+                    JSONObject resolved;
+                    if(isDirect(url)){
+                        resolved=new JSONObject();resolved.put("url",url);
+                        resolved.put("referer",source.optString("referer",""));
+                        resolved.put("userAgent",source.optString("userAgent",""));
+                    }else resolved=ServerResolver.resolve(this,url);
+                    String direct=resolved.optString("url","");
+                    if(!isDirect(direct))throw new Exception("not direct");
+                    JSONObject item=new JSONObject();
+                    item.put("serverName",name);item.put("url",direct);
+                    JSONObject headers=new JSONObject();
+                    String ref=resolved.optString("referer","");String ua=resolved.optString("userAgent","");
+                    if(!ref.isEmpty())headers.put("Referer",ref);
+                    if(!ua.isEmpty())headers.put("User-Agent",ua);
+                    item.put("headers",headers);playable.put(item);
+                }catch(Exception failure){failed.put(name);}
+                final int tried=i+1,total=videos.length();
+                runOnUiThread(()->{if(!isFinishing())status.setText("⏳ فحص السيرفرات "+tried+"/"+total);});
+            }
+            runOnUiThread(()->{
+                if(isFinishing())return;
+                if(playable.length()==0){
+                    StringBuilder report=new StringBuilder("لم ينجح أي سيرفر في استخراج رابط مباشر.\nالسيرفرات التي تحتاج تحديثاً:\n");
+                    for(int i=0;i<failed.length();i++)report.append("• ").append(failed.optString(i)).append("\n");
+                    status.setText(report.toString());
+                    return;
+                }
+                Intent in=new Intent(this,PlayerActivity.class);
+                in.putExtra("channel_name",mediaTitle);
+                in.putExtra("servers",playable.toString());
+                in.putExtra("auto_failover",true);
+                in.putExtra("failed_servers",failed.toString());
+                startActivity(in);
+            });
+        },"ZAKARIA-AutoServers").start();
     }
     private boolean isDirect(String u){if(u==null)return false;String x=u.toLowerCase(Locale.ROOT);return x.matches("(?s).*\\.(m3u8|mp4|m4v|webm|mpd|mp3|aac)(\\?.*)?$")||x.contains(".m3u8?")||x.contains("type=m3u8")||x.contains("format=mp4");}
     private void addPoster(String u){ImageView im=new ImageView(this);im.setScaleType(ImageView.ScaleType.CENTER_CROP);content.addView(im,new LinearLayout.LayoutParams(dp(150),dp(210)));loadImage(u,im);}

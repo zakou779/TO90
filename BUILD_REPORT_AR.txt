@@ -1,30 +1,25 @@
-تقرير التعديل والفحص — ZAKARIA TV ULTRA 3.0 + FaselHD Resolver
-=================================================================
+تقرير التحديث — ZAKARIA TV ULTRA + FaselHD Auto Player
+======================================================
 
-قاعدة المشروع: ZAKARIA_TV_ULTRA_FIXED_BUILD.zip الذي أرسله المستخدم.
+قاعدة المشروع:
+- ZAKARIA_TV_ULTRA_FASELHD_NO_XTREAM.zip الذي أرسله المستخدم.
 
 التغييرات:
-- أُضيف ServerResolver.java وassets/server_hosts.json من دمج FaselHD السابق.
-- تم ربط روابط المشاهدة غير المباشرة بمحاولة استخراج الرابط في خيط خلفي.
-- إذا تم استخراج رابط مباشر، يُفتح داخل Media3 مع Referer/User-Agent عند توفرهما.
-- إذا تعذر الاستخراج، يبقى WebPlayerActivity كخيار احتياطي.
-- حُذفت XtreamActivity.java وXtreamServerService.java، وأزيلت مراجعها من MainActivity وAndroidManifest.xml.
-- تم الإبقاء على MainActivity والقنوات وPlayerActivity وMediaActivity وWebPlayerActivity وSettingsActivity.
+- تحديث تعريفات المضيفين من ملف الالتقاط الأحدث (70 تعريفاً في المصدر).
+- استبعاد Vidara/Vidaraa وLodynet وLplaygo وMxdorp وHyperwatching عند وجودها في التعريفات.
+- شاشة تفاصيل الفيلم والحلقة لا تعرض روابط السيرفرات منفصلة؛ يظهر زر تشغيل واحد.
+- عند الضغط على التشغيل، يفحص التطبيق المصادر تلقائياً ويحاول استخراج روابط مباشرة.
+- تمرر الروابط المباشرة الناجحة فقط إلى مشغل Media3 الداخلي.
+- عند فشل تشغيل رابط داخل Media3، ينتقل التطبيق تلقائياً إلى السيرفر التالي.
+- عند فشل جميع السيرفرات، يعرض تقريراً بأسماء السيرفرات التي تحتاج تحديثاً.
+- حذف WebPlayerActivity وإزالة تسجيلها من AndroidManifest.xml؛ لا يوجد فتح لمشغل خارجي أو صفحة ويب كخيار احتياطي.
+- الحفاظ على مشغل القنوات الحية وبقية وظائف المكتبة.
 
 إعداد البناء:
 - لم يتم تعديل build.gradle أو settings.gradle أو gradle.properties أو app/build.gradle أو .github/workflows/build.yml.
 - JDK 21.0.10 وGradle 8.11.1 وSDK 36 وBuild Tools 36.0.0 كما في النسخة الأساسية.
-- Java source/target 17 وMedia3 1.5.1 كما في النسخة الأساسية.
+- Java source/target 17 وMedia3 1.5.1.
 
 الفحوصات:
-- فحص ZIP الأصلي: سليم.
-- تم فحص JSON الخاص بتعريفات المضيفين.
-- تم فحص AndroidManifest.xml وموارد XML من ناحية parsing.
-- تم التحقق من عدم بقاء مراجع Xtream في ملفات Java وManifest.
-- لم يتم تنفيذ Gradle assembleDebug أو تشغيل التطبيق على جهاز فعلي في هذه البيئة؛ لا يوجد تأكيد نهائي على نجاح الترجمة أو تشغيل جميع السيرفرات.
-
-حدود Resolver:
-- تم تضمين 70 تعريفاً من ملف الالتقاط.
-- يحاول Resolver فقط مسارات HTTP التي تحتوي على معامل URL واضح، ثم يستخرج روابط HLS/MP4/DASH من الاستجابة.
-- المضيفون الذين يحتاجون POST أو JavaScript أو جلسات متسلسلة قد لا يعملون داخل Media3 مباشرة، ويستخدمون WebView كخيار احتياطي.
-- صلاحية روابط السيرفرات والخدمات الخارجية تتغير بمرور الوقت.
+- سيتم التحقق من ZIP وJSON وXML ومراجع WebPlayerActivity وأسماء المضيفين المستبعدة.
+- لم يتم تنفيذ Gradle assembleDebug أو اختبار التشغيل الفعلي هنا؛ لذلك لا يوجد تأكيد نهائي على نجاح الترجمة أو تشغيل كل سيرفر.

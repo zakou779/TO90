@@ -53,7 +53,7 @@ public final class ServerResolver {
             if (extracted.isEmpty()) extracted = extract(page, "");
             if (!extracted.isEmpty()) candidate = extracted;
         }
-        if (!isDirect(candidate)) throw new Exception("لم أتمكن من استخراج رابط مباشر؛ هذا السيرفر يحتاج خطوات خاصة أو WebView.");
+        if (!isDirect(candidate)) throw new Exception("لم أتمكن من استخراج رابط مباشر؛ هذا السيرفر يحتاج طريقة استخراج غير مدعومة حالياً.");
         JSONObject result = new JSONObject();
         result.put("url", candidate);
         result.put("referer", referer);
