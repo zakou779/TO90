@@ -11,23 +11,25 @@ import java.io.File;
 /** User-controlled playback, privacy and local cache settings. */
 public class SettingsActivity extends Activity {
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
-    private GradientDrawable bg(int color){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(14));d.setStroke(dp(1),0xFF382A55);return d;}
+    private GradientDrawable bg(int color){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(14));d.setStroke(dp(1),0xFF49313B);return d;}
     private TextView label(String value,int size,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(Color.WHITE);if(bold)t.setTypeface(null,1);return t;}
     private LinearLayout root;
     private android.content.SharedPreferences prefs;
 
     @Override public void onCreate(Bundle b){
         super.onCreate(b);prefs=getSharedPreferences("zkaria_settings",0);
-        getWindow().setStatusBarColor(0xFF090914);getWindow().setNavigationBarColor(0xFF090914);
-        root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(16),dp(12),dp(16),dp(20));root.setBackgroundColor(0xFF090914);
+        getWindow().setStatusBarColor(0xFF080A12);getWindow().setNavigationBarColor(0xFF080A12);
+        root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(16),dp(12),dp(16),dp(20));root.setBackgroundColor(0xFF080A12);
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
         Button back=new Button(this);back.setText("‹ رجوع");back.setAllCaps(false);top.addView(back);back.setOnClickListener(v->finish());
-        TextView title=label("الإعدادات المتقدمة",21,true);title.setPadding(dp(12),0,0,0);top.addView(title);root.addView(top);
+        TextView title=label("إعدادات ZAKARIA TV",21,true);title.setPadding(dp(12),0,0,0);top.addView(title);root.addView(top);
         ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(0,dp(12),0,0);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         body.addView(label("جودة وتجربة التشغيل",17,true));
         addSpinner(body,"الحد الأقصى لجودة الفيديو","quality",new String[]{"تلقائي","حتى 480p","حتى 720p","حتى 1080p"},0);
-        addSpinner(body,"سرعة التشغيل الافتراضية","speed",new String[]{"1.0x","0.75x","1.25x","1.5x","2.0x"},0);
+        addSpinner(body,"سرعة التشغيل الافتراضية","speed",new String[]{"0.5x","0.75x","1.0x","1.25x","1.5x","2.0x"},2);
         addSwitch(body,"التشغيل التلقائي","autoplay",true);
+        addSwitch(body,"تجربة السيرفر التالي تلقائياً عند الفشل","auto_failover",true);
+        addSwitch(body,"إبقاء الشاشة مضاءة أثناء المشاهدة","keep_screen_on",true);
         body.addView(label("التخزين والبيانات",17,true));
         Button cache=button("مسح Cache التطبيق");body.addView(cache);cache.setOnClickListener(v->{deleteContents(getCacheDir());getSharedPreferences("media_api_cache",0).edit().clear().apply();MediaActivity.clearImageCache();Toast.makeText(this,"تم مسح Cache التطبيق",Toast.LENGTH_SHORT).show();});
         body.addView(label("تشخيص السيرفرات",17,true));
@@ -36,23 +38,23 @@ public class SettingsActivity extends Activity {
         Button clearReport=button("مسح سجل الإخفاقات");body.addView(clearReport);
         clearReport.setOnClickListener(v->{new android.app.AlertDialog.Builder(this).setTitle("مسح سجل الإخفاقات؟").setMessage("سيتم حذف تقرير الأخطاء المحفوظ محلياً.").setNegativeButton("إلغاء",null).setPositiveButton("مسح",(d,w)->{PlaybackLog.clear(this);Toast.makeText(this,"تم مسح سجل الإخفاقات",Toast.LENGTH_SHORT).show();}).show();});
         body.addView(label("حول التطبيق",17,true));
-        TextView about=label("ZAKARIA TV ULTRA\nPackage: com.zkaria.tv\nVersion: 3.0\nAndroid: 10 وما فوق\nمحركات السيرفرات مستقلة، ولا تُعرض روابط HLS في الواجهة.",13,false);
-        about.setTextColor(0xFFB9B2CC);about.setPadding(dp(10),dp(10),dp(10),dp(20));body.addView(about);
+        TextView about=label("ZAKARIA TV\nPackage: com.zkaria.tv\nVersion: 3.1\nتم تطوير هذا التطبيق من قبل جزيري — مطور مستقل.\nواجهة سينمائية جديدة، مكتبة أفلام ومسلسلات، مشغل Media3، وسجل تشخيص للأخطاء.",13,false);
+        about.setTextColor(0xFFD0C9D7);about.setPadding(dp(10),dp(10),dp(10),dp(20));body.addView(about);
         setContentView(root);
     }
     private void addSwitch(LinearLayout parent,String title,String key,boolean def){
-        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(8),dp(8),dp(8));row.setBackground(bg(0xFF171326));
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(8),dp(8),dp(8));row.setBackground(bg(0xFF171923));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);parent.addView(row,p);
         TextView t=label(title,14,false);row.addView(t,new LinearLayout.LayoutParams(0,-2,1));
         Switch sw=new Switch(this);sw.setChecked(prefs.getBoolean(key,def));row.addView(sw);sw.setOnCheckedChangeListener((b,c)->prefs.edit().putBoolean(key,c).apply());
     }
     private void addSpinner(LinearLayout parent,String title,String key,String[] values,int def){
-        LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setPadding(dp(12),dp(9),dp(12),dp(8));card.setBackground(bg(0xFF171326));
+        LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setPadding(dp(12),dp(9),dp(12),dp(8));card.setBackground(bg(0xFF171923));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);parent.addView(card,p);card.addView(label(title,14,false));
         Spinner spinner=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,values);spinner.setAdapter(adapter);
         int selected=prefs.getInt(key,def);spinner.setSelection(Math.max(0,Math.min(selected,values.length-1)));card.addView(spinner);
         spinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,android.view.View v,int pos,long id){prefs.edit().putInt(key,pos).apply();}});
     }
-    private Button button(String text){Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF5630A2));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));p.topMargin=dp(8);b.setLayoutParams(p);return b;}
+    private Button button(String text){Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFE11D36));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));p.topMargin=dp(8);b.setLayoutParams(p);return b;}
     private void deleteContents(File f){if(f==null||!f.exists())return;if(f.isDirectory()){File[] files=f.listFiles();if(files!=null)for(File x:files)deleteContents(x);}else f.delete();}
 }

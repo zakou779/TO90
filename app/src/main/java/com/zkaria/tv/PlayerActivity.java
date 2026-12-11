@@ -4,6 +4,8 @@ import android.app.PictureInPictureParams;
 import android.content.pm.ActivityInfo;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Rational;
@@ -16,6 +18,9 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.ImageView;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.media3.common.MediaItem;
@@ -65,6 +70,9 @@ public class PlayerActivity extends AppCompatActivity {
     private boolean autoplay = true;
     private boolean playbackConfirmed = false;
     private boolean failureHandled = false;
+    private boolean liveChannel = false;
+    private String posterUrl = "";
+    private String mediaOverview = "";
 
     private int dp(float v) {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
@@ -75,13 +83,16 @@ public class PlayerActivity extends AppCompatActivity {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setNavigationBarColor(Color.BLACK);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (getSharedPreferences("zkaria_settings",0).getBoolean("keep_screen_on",true)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         channelName = getIntent().getStringExtra("channel_name");
         if (channelName == null || channelName.trim().isEmpty()) channelName = "Live TV";
         mediaTitle = getIntent().getStringExtra("media_title");
         if (mediaTitle == null || mediaTitle.trim().isEmpty()) mediaTitle = channelName;
         autoplay = getSharedPreferences("zkaria_settings",0).getBoolean("autoplay",true);
+        liveChannel = "live".equals(getIntent().getStringExtra("playback_mode"));
+        posterUrl = getIntent().getStringExtra("poster_url"); if (posterUrl == null) posterUrl = "";
+        mediaOverview = getIntent().getStringExtra("media_overview"); if (mediaOverview == null) mediaOverview = "";
         try {
             servers = new JSONArray(getIntent().getStringExtra("servers"));
         } catch (Exception e) {
@@ -130,7 +141,7 @@ public class PlayerActivity extends AppCompatActivity {
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.setPadding(dp(14), dp(8), dp(10), dp(8));
 
-        Button back = makeButton("‹ رجوع", 0xFF292044);
+        Button back = makeButton("‹ رجوع", 0xFF29232B);
         topBar.addView(back);
         back.setOnClickListener(v -> finish());
 
@@ -140,7 +151,7 @@ public class PlayerActivity extends AppCompatActivity {
         title.setPadding(dp(12), 0, dp(8), 0);
         topBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
 
-        Button settings = makeButton("⚙", 0xFF292044);
+        Button settings = makeButton("⚙", 0xFF29232B);
         topBar.addView(settings);
         settings.setOnClickListener(v -> showPlayerOptions());
 
@@ -176,7 +187,7 @@ public class PlayerActivity extends AppCompatActivity {
         markParams.setMargins(dp(8), dp(8), dp(12), dp(12));
         videoFrame.addView(watermark, markParams);
 
-        Button full = makeButton("⛶", 0xCC6421C8);
+        Button full = makeButton("⛶", 0xCCE11D36);
         full.setTextSize(20);
         FrameLayout.LayoutParams fullParams = new FrameLayout.LayoutParams(dp(48), dp(44), Gravity.TOP | Gravity.END);
         fullParams.setMargins(0, dp(10), dp(10), 0);
@@ -199,9 +210,32 @@ public class PlayerActivity extends AppCompatActivity {
         status = makeText("⏳ جاري تجهيز البث...", 13, 0xFFD0CBE0, false);
         infoPanel.addView(status);
 
-        TextView brandLine = makeText("Zkaria TV  •  مشاهدة ممتعة أينما كنت", 11, 0xFF9B8DBB, false);
-        brandLine.setPadding(0, dp(5), 0, 0);
-        infoPanel.addView(brandLine);
+        LinearLayout detailsRow = new LinearLayout(this);
+        detailsRow.setGravity(Gravity.TOP);
+        detailsRow.setPadding(0, dp(10), 0, dp(5));
+        if (!liveChannel && !posterUrl.isEmpty()) {
+            ImageView poster = new ImageView(this);
+            poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            android.graphics.drawable.GradientDrawable posterBg = new android.graphics.drawable.GradientDrawable();
+            posterBg.setColor(0xFF242633); posterBg.setCornerRadius(dp(9)); poster.setBackground(posterBg);
+            detailsRow.addView(poster, new LinearLayout.LayoutParams(dp(76), dp(106)));
+            loadPoster(posterUrl, poster);
+        }
+        LinearLayout detailText = new LinearLayout(this);
+        detailText.setOrientation(LinearLayout.VERTICAL);
+        detailText.setPadding(dp(11), 0, dp(2), 0);
+        detailText.addView(makeText(liveChannel ? "بث مباشر" : mediaTitle, 15, Color.WHITE, true));
+        if (!mediaOverview.isEmpty()) {
+            TextView synopsis = makeText(mediaOverview, 11, 0xFFD0CBE0, false);
+            synopsis.setMaxLines(4);
+            synopsis.setPadding(0, dp(5), 0, 0);
+            detailText.addView(synopsis);
+        }
+        TextView credit = makeText("ZAKARIA TV  •  تم التطوير بواسطة جزيري", 10, 0xFFFFC46B, false);
+        credit.setPadding(0, dp(7), 0, 0);
+        detailText.addView(credit);
+        detailsRow.addView(detailText, new LinearLayout.LayoutParams(0, -2, 1));
+        infoPanel.addView(detailsRow);
         root.addView(infoPanel, new LinearLayout.LayoutParams(-1, -2));
 
         serverPanel = new LinearLayout(this);
@@ -223,9 +257,9 @@ public class PlayerActivity extends AppCompatActivity {
         actionBar.setGravity(Gravity.CENTER);
         actionBar.setPadding(dp(8), dp(4), dp(8), dp(12));
 
-        Button previous = makeButton("⟲ إعادة", 0xFF292044);
-        Button pipAgain = makeButton("▣ شاشة عائمة", 0xFF6421C8);
-        Button fullAgain = makeButton("⛶ ملء الشاشة", 0xFF6421C8);
+        Button previous = makeButton("⟲ إعادة", 0xFF29232B);
+        Button pipAgain = makeButton("▣ شاشة عائمة", 0xFFE11D36);
+        Button fullAgain = makeButton("⛶ ملء الشاشة", 0xFFE11D36);
         LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, -2, 1);
         actionParams.setMargins(dp(3), 0, dp(3), 0);
         actionBar.addView(previous, actionParams);
@@ -280,10 +314,10 @@ public class PlayerActivity extends AppCompatActivity {
             }
 
             @Override public void onIsPlayingChanged(boolean isPlaying) {
-                if (isPlaying && autoplay) {
-                if (startupTimeout != null) playbackHandler.removeCallbacks(startupTimeout);
-                if (!playbackConfirmed) schedulePlaybackConfirmation(attemptToken);
-            }
+                if (isPlaying) {
+                    if (startupTimeout != null) playbackHandler.removeCallbacks(startupTimeout);
+                    if (!playbackConfirmed) schedulePlaybackConfirmation(attemptToken);
+                }
             }
 
             @Override public void onPlayerError(PlaybackException error) {
@@ -304,7 +338,7 @@ public class PlayerActivity extends AppCompatActivity {
             JSONObject server = servers.optJSONObject(i);
             if (server == null) continue;
             final int index = i;
-            Button button = makeButton(server.optString("serverName", server.optString("server", "سيرفر " + (i + 1))), 0xFF6421C8);
+            Button button = makeButton(server.optString("serverName", server.optString("server", "سيرفر " + (i + 1))), 0xFFE11D36);
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
             bp.setMargins(dp(4), 0, dp(4), 0);
             serversBox.addView(button, bp);
@@ -324,6 +358,10 @@ public class PlayerActivity extends AppCompatActivity {
         if (source == null) { failCurrentServer(token,"استخراج","عنصر السيرفر فارغ أو ليس كائن JSON صالحاً"); return; }
         status.setText("⏳ تجربة السيرفر " + (index+1) + "/" + servers.length() + " — " + source.optString("server", source.optString("serverName", "السيرفر")) + "...");
         player.stop(); player.clearMediaItems();
+        if (liveChannel) {
+            playLegacyChannelSource(index, source, token);
+            return;
+        }
 
         new Thread(() -> {
             try {
@@ -339,6 +377,53 @@ public class PlayerActivity extends AppCompatActivity {
                 runOnUiThread(() -> { if (!isFinishing() && token == attemptToken) failCurrentServer(token, stage, message); });
             }
         }, "ZK-EXTRACT-" + index).start();
+    }
+
+    /** Live-TV sources keep the original API schema and direct playback path unchanged. */
+    private void playLegacyChannelSource(int index, JSONObject source, int token) {
+        String url = source.optString("proxyUrl", "");
+        if (url.isEmpty() || "null".equals(url)) url = source.optString("url", "");
+        url = url.trim();
+        if (!(url.startsWith("https://") || url.startsWith("http://"))) {
+            failCurrentServer(token, "استخراج", "مصدر القناة لا يحتوي url أو proxyUrl صالحاً");
+            return;
+        }
+        try {
+            Map<String,String> requestHeaders = new HashMap<>();
+            JSONObject headers = source.optJSONObject("headers");
+            if (headers != null) {
+                java.util.Iterator<String> keys = headers.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next(); String value = headers.optString(key, "");
+                    if (!value.isEmpty()) requestHeaders.put(key, value);
+                }
+            }
+            httpFactory.setDefaultRequestProperties(requestHeaders);
+            MediaItem.Builder item = new MediaItem.Builder().setUri(url);
+            String lower = url.toLowerCase(Locale.ROOT);
+            if (lower.contains(".m3u8") || lower.contains("m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
+            else if (lower.contains(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD);
+            status.setText("⏳ جاري الاتصال بالقناة عبر " + source.optString("serverName", source.optString("server", "السيرفر")));
+            player.setMediaItem(item.build()); player.prepare();
+            if (autoplay) player.play();
+        } catch (Exception e) {
+            failCurrentServer(token, "إعداد المشغل", e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+    }
+
+    private void loadPoster(String imageUrl, ImageView target) {
+        if (imageUrl == null || imageUrl.trim().isEmpty()) return;
+        target.setTag(imageUrl);
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(imageUrl).openConnection();
+                connection.setConnectTimeout(8000); connection.setReadTimeout(8000); connection.setInstanceFollowRedirects(true);
+                Bitmap bitmap = BitmapFactory.decodeStream(connection.getInputStream());
+                if (bitmap != null) runOnUiThread(() -> { if (imageUrl.equals(target.getTag())) target.setImageBitmap(bitmap); });
+            } catch (Exception ignored) {
+            } finally { if (connection != null) connection.disconnect(); }
+        }, "ZK-PLAYER-POSTER").start();
     }
 
     private void startResolvedPlayback(int index, JSONObject server, int token) {

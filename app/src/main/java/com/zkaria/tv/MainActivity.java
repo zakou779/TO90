@@ -21,6 +21,8 @@ public class MainActivity extends Activity {
     private static final String BASE = "https://live.liatv.net/api";
     private static final String INSTAGRAM_URL = "https://www.instagram.com/_u.wej?jplx=MTkzNHZhejc3bXBqMA==";
     private LinearLayout root, list, chips;
+    private ScrollView homeScroll;
+    private View liveAnchor;
     private TextView status, title;
     private EditText search;
     private JSONArray allChannels = new JSONArray();
@@ -43,7 +45,7 @@ public class MainActivity extends Activity {
     private GradientDrawable shape(int color,int radius,int stroke){
         if (lightTheme) {
             if (color == 0xFF17172A) color = 0xFFF1EEF8;
-            else if (color == 0xFF19192C) color = 0xFFE8E2F2;
+            else if (color == 0xFF1A1720) color = 0xFFE8E2F2;
             else if (color == 0xFF292044) color = 0xFFE5DDF2;
             else if (color == 0xFF090914) color = 0xFFF7F5FB;
         }
@@ -59,42 +61,90 @@ public class MainActivity extends Activity {
         if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD); return t;
     }
     private void buildUI(){
-        root=new LinearLayout(this); root.setOrientation(1); root.setPadding(dp(16),dp(12),dp(16),dp(10));
-        root.setBackgroundColor(lightTheme ? 0xFFF7F5FB : Color.rgb(9,9,20));
-        ScrollView sc=new ScrollView(this); sc.setFillViewport(true);
+        root=new LinearLayout(this); root.setOrientation(1); root.setPadding(dp(14),dp(10),dp(14),dp(10));
+        root.setBackgroundColor(lightTheme ? 0xFFF7F5FB : 0xFF070A13);
+        ScrollView sc=new ScrollView(this); sc.setFillViewport(true); sc.setClipToPadding(false); homeScroll=sc;
         LinearLayout page=new LinearLayout(this); page.setOrientation(1);
         root.addView(sc,new LinearLayout.LayoutParams(-1,0,1)); sc.addView(page);
 
-        LinearLayout top=new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView logo=text("◈",34,0xFFB45CFF,true); top.addView(logo);
+        LinearLayout top=new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL); top.setPadding(0,dp(3),0,dp(8));
+        ImageView mark=new ImageView(this); mark.setImageResource(R.drawable.zakaria_mark); mark.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        top.addView(mark,new LinearLayout.LayoutParams(dp(46),dp(46)));
         LinearLayout names=new LinearLayout(this); names.setOrientation(1); names.setPadding(dp(10),0,0,0);
-        names.addView(text("ZAKARIA TV",23,Color.WHITE,true));
-        names.addView(text("عالم الترفيه والمشاهدة بين يديك",12,0xFFAAA9C2,false)); top.addView(names,new LinearLayout.LayoutParams(0,-2,1));
-        TextView settings=text("⚙",25,0xFFB45CFF,true); settings.setPadding(dp(12),dp(8),dp(5),dp(8));
+        names.addView(text("ZAKARIA TV",21,Color.WHITE,true));
+        names.addView(text("سينما • مسلسلات • بث مباشر",11,0xFFB7B7C8,false));
+        top.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+        TextView settings=text("⚙",24,0xFFFFC46B,true); settings.setPadding(dp(13),dp(8),dp(6),dp(8));
         settings.setOnClickListener(v->showSettings()); top.addView(settings); page.addView(top);
-        TextView hero=text("شاهد العالم مباشرة مع زكريا TV",20,Color.WHITE,true);
-        hero.setPadding(0,dp(24),0,dp(5)); page.addView(hero);
-        TextView sub=text("قنواتك المفضلة في مكان واحد • بث مباشر",13,0xFFB6B3CE,false); page.addView(sub);
-        Button mediaHub=new Button(this); mediaHub.setText("🎬  الأفلام والمسلسلات والأنمي"); mediaHub.setAllCaps(false); mediaHub.setTextColor(Color.WHITE); mediaHub.setTextSize(15); mediaHub.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF6421C8));
-        LinearLayout.LayoutParams mediaParams=new LinearLayout.LayoutParams(-1,dp(50)); mediaParams.topMargin=dp(13); page.addView(mediaHub,mediaParams);
-        mediaHub.setOnClickListener(v->startActivity(new Intent(this,MediaActivity.class)));
+
+        FrameLayout hero=new FrameLayout(this); hero.setBackground(shape(0xFF151321,22,0xFF63303B));
+        hero.setClipToOutline(true);
+        ImageView heroImage=new ImageView(this); heroImage.setImageResource(R.drawable.zakaria_splash); heroImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        hero.addView(heroImage,new FrameLayout.LayoutParams(-1,dp(188)));
+        LinearLayout heroShade=new LinearLayout(this); heroShade.setOrientation(1); heroShade.setGravity(Gravity.BOTTOM); heroShade.setPadding(dp(15),dp(12),dp(15),dp(13));
+        android.graphics.drawable.GradientDrawable shade=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x00101422,0xE6070912});
+        heroShade.setBackground(shade);
+        TextView heroTitle=text("ليلتك تبدأ من هنا",20,Color.WHITE,true); heroShade.addView(heroTitle);
+        TextView heroSub=text("اكتشف مكتبة المشاهدة والقنوات في مكان واحد",12,0xFFE4DFE7,false); heroSub.setPadding(0,dp(3),0,dp(9)); heroShade.addView(heroSub);
+        Button explore=new Button(this); explore.setText("استكشف المكتبة  ›"); explore.setAllCaps(false); explore.setTextColor(Color.WHITE); explore.setTextSize(13);
+        explore.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFE11D36));
+        heroShade.addView(explore,new LinearLayout.LayoutParams(-1,dp(43)));
+        hero.addView(heroShade,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,dp(188)); hp.bottomMargin=dp(14); page.addView(hero,hp);
+        explore.setOnClickListener(v->startActivity(new Intent(this,MediaActivity.class)));
+
+        TextView sectionTitle=text("اكتشف ZAKARIA TV",17,Color.WHITE,true); sectionTitle.setPadding(dp(2),dp(2),0,dp(8)); page.addView(sectionTitle);
+        LinearLayout shortcuts=new LinearLayout(this); shortcuts.setOrientation(0); shortcuts.setGravity(Gravity.CENTER_VERTICAL);
+        Button movies=shortcut("🎬  أفلام"); Button series=shortcut("📺  مسلسلات"); Button anime=shortcut("🎌  أنمي");
+        LinearLayout.LayoutParams sh=new LinearLayout.LayoutParams(0,dp(46),1); sh.setMargins(0,0,dp(6),0); shortcuts.addView(movies,sh);
+        LinearLayout.LayoutParams sh2=new LinearLayout.LayoutParams(0,dp(46),1); sh2.setMargins(dp(3),0,dp(3),0); shortcuts.addView(series,sh2);
+        LinearLayout.LayoutParams sh3=new LinearLayout.LayoutParams(0,dp(46),1); sh3.setMargins(dp(6),0,0,0); shortcuts.addView(anime,sh3);
+        page.addView(shortcuts); movies.setOnClickListener(v->openLibrary("movies")); series.setOnClickListener(v->openLibrary("series")); anime.setOnClickListener(v->openLibrary("animes"));
+
+        LinearLayout liveHeader=new LinearLayout(this); liveHeader.setGravity(Gravity.CENTER_VERTICAL); liveHeader.setPadding(dp(2),dp(18),dp(2),dp(7));
+        liveAnchor=liveHeader;
+        TextView liveTitle=text("القنوات المباشرة",18,Color.WHITE,true); liveHeader.addView(liveTitle,new LinearLayout.LayoutParams(0,-2,1));
+        TextView liveTag=text("LIVE  ●",10,0xFFFF6878,true); liveHeader.addView(liveTag); page.addView(liveHeader);
         search=new EditText(this); search.setSingleLine(true); search.setTextColor(lightTheme ? 0xFF252039 : Color.WHITE); search.setHintTextColor(lightTheme ? 0xFF77718A : 0xFF88869F);
-        search.setHint("ابحث عن قناة..."); search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        search.setPadding(dp(15),0,dp(15),0); search.setBackground(shape(0xFF17172A,15,0xFF34235C));
-        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(48)); sp.topMargin=dp(18); page.addView(search,sp);
+        search.setHint("ابحث عن قناة أو شبكة..."); search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        search.setPadding(dp(15),0,dp(15),0); search.setBackground(shape(0xFF17172A,15,0xFF49303B));
+        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(48)); sp.bottomMargin=dp(5); page.addView(search,sp);
         search.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int st,int c,int a){}
             public void onTextChanged(CharSequence s,int st,int before,int count){renderChannels();}
             public void afterTextChanged(android.text.Editable e){}
         });
         HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false);
-        chips=new LinearLayout(this); chips.setOrientation(0); chips.setPadding(0,dp(14),0,dp(12)); hsv.addView(chips); page.addView(hsv);
-        title=text("القنوات",18,Color.WHITE,true); page.addView(title);
-        status=text("جاري الاتصال بالسيرفر...",13,0xFFB8B5D0,false); status.setPadding(0,dp(8),0,dp(8)); page.addView(status);
+        chips=new LinearLayout(this); chips.setOrientation(0); chips.setPadding(0,dp(10),0,dp(9)); hsv.addView(chips); page.addView(hsv);
+        title=text("كل القنوات",16,Color.WHITE,true); page.addView(title);
+        status=text("جاري الاتصال بالسيرفر...",12,0xFFB8B5C8,false); status.setPadding(0,dp(7),0,dp(8)); page.addView(status);
         list=new LinearLayout(this); list.setOrientation(1); page.addView(list);
-        TextView footer=text("صُنع بكل فخر بواسطة زكريا  ✦",12,0xFF8D83AA,false);
-        footer.setGravity(Gravity.CENTER); footer.setPadding(0,dp(22),0,dp(10)); page.addView(footer);
+        TextView footer=text("تم تطوير هذا التطبيق من قبل جزيري • مطور مستقل",11,0xFF9C91A4,false);
+        footer.setGravity(Gravity.CENTER); footer.setPadding(0,dp(22),0,dp(14)); page.addView(footer);
+
+        LinearLayout bottomNav=new LinearLayout(this);bottomNav.setGravity(Gravity.CENTER);bottomNav.setPadding(dp(4),dp(5),dp(4),dp(4));bottomNav.setBackground(shape(0xFF12141E,18,0xFF30303A));
+        TextView homeNav=navItem("⌂\nالرئيسية",true), libraryNav=navItem("▣\nالمكتبة",false), liveNav=navItem("◉\nمباشر",false), settingsNav=navItem("⚙\nالإعدادات",false);
+        bottomNav.addView(homeNav,new LinearLayout.LayoutParams(0,dp(48),1));
+        bottomNav.addView(libraryNav,new LinearLayout.LayoutParams(0,dp(48),1));
+        bottomNav.addView(liveNav,new LinearLayout.LayoutParams(0,dp(48),1));
+        bottomNav.addView(settingsNav,new LinearLayout.LayoutParams(0,dp(48),1));
+        root.addView(bottomNav,new LinearLayout.LayoutParams(-1,dp(58)));
+        homeNav.setOnClickListener(v->homeScroll.smoothScrollTo(0,0));
+        libraryNav.setOnClickListener(v->startActivity(new Intent(this,MediaActivity.class)));
+        liveNav.setOnClickListener(v->homeScroll.post(()->homeScroll.smoothScrollTo(0,liveAnchor.getTop())));
+        settingsNav.setOnClickListener(v->showSettings());
         setContentView(root);
+    }
+
+    private TextView navItem(String label,boolean selected){
+        TextView t=text(label,10,selected?0xFFFFC46B:0xFFB9B7C5,true);t.setGravity(Gravity.CENTER);t.setLineSpacing(0f,0.9f);return t;
+    }
+    private Button shortcut(String label){
+        Button b=new Button(this); b.setText(label); b.setAllCaps(false); b.setTextSize(12); b.setTextColor(Color.WHITE);
+        b.setPadding(dp(4),0,dp(4),0); b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF28202A)); return b;
+    }
+    private void openLibrary(String section){
+        Intent in=new Intent(this,MediaActivity.class); in.putExtra("section",section); startActivity(in);
     }
 
     private JSONObject request(String path) throws Exception {
@@ -133,10 +183,10 @@ public class MainActivity extends Activity {
     }
     private void addChip(String label,String id){
         TextView t=text(label,12,Color.WHITE,true); t.setPadding(dp(15),dp(10),dp(15),dp(10));
-        t.setBackground(shape(id.equals(currentNetwork)?0xFF7628E8:0xFF19192C,24,0xFF3C2865));
+        t.setBackground(shape(id.equals(currentNetwork)?0xFFE11D36:0xFF1A1720,24,0xFF59313A));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2); p.setMargins(0,0,dp(8),0); chips.addView(t,p);
         t.setOnClickListener(v->{currentNetwork=id;favoritesOnly=id.equals("favorites");title.setText(favoritesOnly?"قنواتك المفضلة":"القنوات");
-            for(int i=0;i<chips.getChildCount();i++){View x=chips.getChildAt(i); if(x instanceof TextView)((TextView)x).setBackground(shape(x==t?0xFF7628E8:0xFF19192C,24,0xFF3C2865));}
+            for(int i=0;i<chips.getChildCount();i++){View x=chips.getChildAt(i); if(x instanceof TextView)((TextView)x).setBackground(shape(x==t?0xFFE11D36:0xFF1A1720,24,0xFF59313A));}
             renderChannels();});
     }
     private void renderChannels(){
@@ -176,7 +226,7 @@ public class MainActivity extends Activity {
             if(!"success".equals(response.optString("status")))throw new Exception("Stream unavailable");
             JSONObject data=response.optJSONObject("data"); if(data==null)throw new Exception("No stream data");
             JSONArray servers=data.optJSONArray("servers"); if(servers==null||servers.length()==0)throw new Exception("No servers");
-            Intent intent=new Intent(this,PlayerActivity.class); intent.putExtra("channel_name",data.optString("name",fallback)); intent.putExtra("servers",servers.toString());
+            Intent intent=new Intent(this,PlayerActivity.class); intent.putExtra("channel_name",data.optString("name",fallback)); intent.putExtra("servers",servers.toString()); intent.putExtra("playback_mode","live");
             runOnUiThread(()->{status.setText("جاهز للتشغيل"); startActivity(intent);});
         }catch(Exception e){runOnUiThread(()->new AlertDialog.Builder(this).setTitle("تعذر تشغيل القناة").setMessage("لم يتم العثور على رابط بث صالح. "+e.getMessage()).setPositiveButton("حسناً",null).show());}}).start();
     }
@@ -201,7 +251,7 @@ public class MainActivity extends Activity {
         Button advanced = new Button(this); advanced.setText("🛡  الإعدادات المتقدمة والخصوصية"); styleSocial(advanced,0xFF344A83);
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1,dp(48)); ap.bottomMargin=dp(10); panel.addView(advanced,ap);
         advanced.setOnClickListener(v->{dialog.dismiss();startActivity(new Intent(this,SettingsActivity.class));});
-        TextView about = text("Zkaria TV تطبيق مستقل صُمم لتجربة مشاهدة بسيطة وسريعة.\\n\\nالفكرة والتطوير: زكريا.\\n\\nشكراً لاستخدامك التطبيق؛ دعمك وملاحظاتك تساعد على تحسين الإصدارات القادمة.",13,
+        TextView about = text("Zkaria TV تطبيق مستقل صُمم لتجربة مشاهدة بسيطة وسريعة.\\n\\nتم تطوير هذا التطبيق من قبل جزيري — مطور مستقل.\\n\\nشكراً لاستخدامك التطبيق؛ دعمك وملاحظاتك تساعد على تحسين الإصدارات القادمة.",13,
                 lightTheme ? 0xFF39334A : 0xFFD4CFE2,false);
         about.setPadding(dp(13),dp(12),dp(13),dp(12)); about.setBackground(shape(lightTheme?0xFFECE7F5:0xFF201A31,14,0xFF44345E)); panel.addView(about);
         Button instagram = new Button(this); instagram.setText("◎  تابع المطور على Instagram"); styleSocial(instagram,0xFF9B35D6);

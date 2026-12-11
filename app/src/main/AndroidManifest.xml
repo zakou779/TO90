@@ -7,12 +7,19 @@
     <application
         android:allowBackup="true"
         android:label="ZAKARIA TV"
-        android:icon="@drawable/ic_launcher"
+        android:icon="@drawable/zakaria_mark"
+        android:roundIcon="@drawable/zakaria_mark"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true"
         android:supportsRtl="true">
 
         <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".SplashActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <activity android:name=".MediaActivity" android:exported="false" />
 
         <activity
@@ -22,13 +29,6 @@
             android:supportsPictureInPicture="true"
             android:exported="false" />
 
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+        <activity android:name=".MainActivity" android:exported="false" />
     </application>
 </manifest>
