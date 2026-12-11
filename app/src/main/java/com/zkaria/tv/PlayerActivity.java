@@ -35,6 +35,10 @@ import org.json.JSONObject;
 import java.util.Locale;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
+import android.os.Handler;
+import android.os.Looper;
 
 public class PlayerActivity extends AppCompatActivity {
     private ExoPlayer player;
@@ -52,6 +56,15 @@ public class PlayerActivity extends AppCompatActivity {
     private int selectedServer = -1;
     private boolean autoFailover = false;
     private final java.util.ArrayList<String> failedServerNames = new java.util.ArrayList<>();
+    private final Set<Integer> attemptedServers = new HashSet<>();
+    private final Handler playbackHandler = new Handler(Looper.getMainLooper());
+    private Runnable startupTimeout;
+    private Runnable playbackConfirmation;
+    private int attemptToken = 0;
+    private String mediaTitle = "";
+    private boolean autoplay = true;
+    private boolean playbackConfirmed = false;
+    private boolean failureHandled = false;
 
     private int dp(float v) {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
@@ -66,6 +79,9 @@ public class PlayerActivity extends AppCompatActivity {
 
         channelName = getIntent().getStringExtra("channel_name");
         if (channelName == null || channelName.trim().isEmpty()) channelName = "Live TV";
+        mediaTitle = getIntent().getStringExtra("media_title");
+        if (mediaTitle == null || mediaTitle.trim().isEmpty()) mediaTitle = channelName;
+        autoplay = getSharedPreferences("zkaria_settings",0).getBoolean("autoplay",true);
         try {
             servers = new JSONArray(getIntent().getStringExtra("servers"));
         } catch (Exception e) {
@@ -81,7 +97,7 @@ public class PlayerActivity extends AppCompatActivity {
         createPlayer();
         buildServerButtons();
         if (servers.length() > 0) playServer(0);
-        else status.setText("لا توجد سيرفرات متاحة لهذه القناة.");
+        else status.setText("لا توجد سيرفرات متاحة لهذا المحتوى.");
     }
 
     private TextView makeText(String value, int size, int color, boolean bold) {
@@ -216,7 +232,7 @@ public class PlayerActivity extends AppCompatActivity {
         actionBar.addView(fullAgain, actionParams);
         actionBar.addView(pipAgain, actionParams);
         previous.setOnClickListener(v -> {
-            if (selectedServer >= 0) playServer(selectedServer);
+            if (selectedServer >= 0) { attemptedServers.clear(); failedServerNames.clear(); playServer(selectedServer); }
         });
         fullAgain.setOnClickListener(v -> toggleFullScreen());
         pipAgain.setOnClickListener(v -> enterPip());
@@ -246,35 +262,33 @@ public class PlayerActivity extends AppCompatActivity {
         float[] speeds = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
         player.setPlaybackSpeed(speeds[Math.max(0, Math.min(speedIndex, speeds.length - 1))]);
         player.addListener(new Player.Listener() {
-            @Override
-            public void onPlaybackStateChanged(int playbackState) {
+            @Override public void onPlaybackStateChanged(int playbackState) {
                 if (status == null) return;
-                if (playbackState == Player.STATE_BUFFERING) status.setText("⏳ جاري تحميل البث...");
-                else if (playbackState == Player.STATE_READY) status.setText("● البث يعمل الآن عبر "+currentServerName());
-                else if (playbackState == Player.STATE_ENDED) status.setText("انتهى البث.");
-                else if (playbackState == Player.STATE_IDLE && !autoFailover) status.setText("المشغل جاهز.");
+                if (playbackState == Player.STATE_BUFFERING) {
+                    status.setText("⏳ جاري تحميل الفيديو عبر " + currentServerName() + "...");
+                    if (autoplay) scheduleStartupTimeout(attemptToken, 28000);
+                } else if (playbackState == Player.STATE_READY) {
+                    if (startupTimeout != null) playbackHandler.removeCallbacks(startupTimeout);
+                    if (playbackConfirmed) status.setText("● يعمل الآن بنجاح عبر " + currentServerName());
+                    else {
+                        status.setText("⏳ تم تحميل المصدر؛ نتحقق من استمرار التشغيل عبر " + currentServerName() + "...");
+                        if (autoplay) schedulePlaybackConfirmation(attemptToken);
+                    }
+                } else if (playbackState == Player.STATE_ENDED) {
+                    status.setText("انتهى الفيديو.");
+                }
             }
 
-            @Override
-            public void onPlayerError(PlaybackException error) {
-                if (status == null) return;
-                if (autoFailover) {
-                    String failed=currentServerName();
-                    if(!failed.isEmpty()&&!failedServerNames.contains(failed))failedServerNames.add(failed);
-                    int next=selectedServer+1;
-                    if(next<servers.length()){
-                        status.setText("تعذر تشغيل "+failed+"؛ تجربة السيرفر التالي تلقائياً...");
-                        playerView.postDelayed(()->playServer(next),350);
-                    }else{
-                        StringBuilder report=new StringBuilder("لم يعمل أي سيرفر داخل المشغل.\nالسيرفرات التي تحتاج تحديثاً:\n");
-                        for(String name:failedServerNames)report.append("• ").append(name).append("\n");
-                        status.setText(report.toString());
-                        new android.app.AlertDialog.Builder(PlayerActivity.this)
-                                .setTitle("تقرير السيرفرات غير العاملة")
-                                .setMessage(report.toString())
-                                .setPositiveButton("حسناً",null).show();
-                    }
-                } else status.setText("تعذر تشغيل السيرفر: " + error.getErrorCodeName() + " — جرّب سيرفراً آخر.");
+            @Override public void onIsPlayingChanged(boolean isPlaying) {
+                if (isPlaying && autoplay) {
+                if (startupTimeout != null) playbackHandler.removeCallbacks(startupTimeout);
+                if (!playbackConfirmed) schedulePlaybackConfirmation(attemptToken);
+            }
+            }
+
+            @Override public void onPlayerError(PlaybackException error) {
+                String stage = classifyPlaybackStage(error);
+                failCurrentServer(attemptToken, stage, error.getErrorCodeName() + ": " + error.getMessage());
             }
         });
         playerView.setPlayer(player);
@@ -282,7 +296,7 @@ public class PlayerActivity extends AppCompatActivity {
 
     private String currentServerName(){
         JSONObject current=servers!=null?servers.optJSONObject(selectedServer):null;
-        return current==null?"":current.optString("serverName","سيرفر");
+        return current==null?"":current.optString("serverName",current.optString("server","سيرفر"));
     }
 
     private void buildServerButtons() {
@@ -290,52 +304,135 @@ public class PlayerActivity extends AppCompatActivity {
             JSONObject server = servers.optJSONObject(i);
             if (server == null) continue;
             final int index = i;
-            Button button = makeButton(server.optString("serverName", "سيرفر " + (i + 1)), 0xFF6421C8);
+            Button button = makeButton(server.optString("serverName", server.optString("server", "سيرفر " + (i + 1))), 0xFF6421C8);
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
             bp.setMargins(dp(4), 0, dp(4), 0);
             serversBox.addView(button, bp);
-            button.setOnClickListener(v -> playServer(index));
+            button.setOnClickListener(v -> { attemptedServers.clear(); failedServerNames.clear(); playServer(index); });
         }
     }
 
     private void playServer(int index) {
-        JSONObject server = servers.optJSONObject(index);
-        if (server == null || player == null) return;
+        JSONObject source = servers.optJSONObject(index);
+        if (player == null || attemptedServers.contains(index)) return;
+        attemptedServers.add(index);
         selectedServer = index;
-        String url = server.optString("proxyUrl", "");
-        if (url.isEmpty() || "null".equals(url)) url = server.optString("url", "");
-        url = url.trim();
+        final int token = ++attemptToken;
+        cancelPlaybackChecks();
+        playbackConfirmed = false;
+        failureHandled = false;
+        if (source == null) { failCurrentServer(token,"استخراج","عنصر السيرفر فارغ أو ليس كائن JSON صالحاً"); return; }
+        status.setText("⏳ تجربة السيرفر " + (index+1) + "/" + servers.length() + " — " + source.optString("server", source.optString("serverName", "السيرفر")) + "...");
+        player.stop(); player.clearMediaItems();
+
+        new Thread(() -> {
+            try {
+                JSONObject resolved = ServerResolver.resolve(this, source, mediaTitle);
+                runOnUiThread(() -> {
+                    if (isFinishing() || token != attemptToken) return;
+                    try { servers.put(index, resolved); startResolvedPlayback(index, resolved, token); }
+                    catch (Exception e) { failCurrentServer(token, "إعداد المشغل", e.getMessage()); }
+                });
+            } catch (Exception e) {
+                String stage = e instanceof ServerResolver.ResolveException ? ((ServerResolver.ResolveException)e).stage : "استخراج";
+                String message = e.getClass().getSimpleName() + ": " + (e.getMessage()==null?"Unknown error":e.getMessage());
+                runOnUiThread(() -> { if (!isFinishing() && token == attemptToken) failCurrentServer(token, stage, message); });
+            }
+        }, "ZK-EXTRACT-" + index).start();
+    }
+
+    private void startResolvedPlayback(int index, JSONObject server, int token) {
+        if (token != attemptToken || player == null) return;
+        String url = server.optString("url", "").trim();
         if (!(url.startsWith("https://") || url.startsWith("http://"))) {
-            status.setText("رابط السيرفر غير صالح.");
-            return;
+            failCurrentServer(token, "استخراج", "المستخرج لم يُرجع رابط تشغيل صالحاً"); return;
         }
         try {
             Map<String,String> requestHeaders = new HashMap<>();
             JSONObject headers = server.optJSONObject("headers");
             if (headers != null) {
                 java.util.Iterator<String> keys = headers.keys();
-                while (keys.hasNext()) {
-                    String key = keys.next();
-                    String value = headers.optString(key, "");
-                    if (!value.isEmpty()) requestHeaders.put(key, value);
-                }
+                while (keys.hasNext()) { String key=keys.next(); String value=headers.optString(key, ""); if (!value.isEmpty()) requestHeaders.put(key,value); }
             }
             httpFactory.setDefaultRequestProperties(requestHeaders);
-            status.setText("⏳ جاري الاتصال بـ " + server.optString("serverName", "السيرفر"));
+            String name = server.optString("serverName", server.optString("server", "السيرفر"));
+            status.setText("⏳ تم استخراج المصدر من " + name + "؛ جاري تشغيل الفيديو...");
             MediaItem.Builder item = new MediaItem.Builder().setUri(url);
-            String lower = url.toLowerCase(Locale.ROOT);
-            if (lower.contains(".m3u8") || lower.contains("m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
+            String lower=url.toLowerCase(Locale.ROOT);
+            if (lower.contains(".m3u8") || lower.contains("m3u8") || Boolean.TRUE.equals(server.optBoolean("proxy",false))) item.setMimeType(MimeTypes.APPLICATION_M3U8);
             else if (lower.contains(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD);
-            player.stop();
-            player.clearMediaItems();
-            player.setMediaItem(item.build());
-            player.prepare();
-            boolean autoplay=getSharedPreferences("zkaria_settings",0).getBoolean("autoplay",true);
-            if(autoplay)player.play();
-            else status.setText("تم تجهيز الفيديو. اضغط تشغيل للبدء.");
-            selectedServer = index;
-        } catch (Exception e) {
-            status.setText("خطأ في تجهيز البث: " + e.getMessage());
+            player.stop(); player.clearMediaItems(); player.setMediaItem(item.build()); player.prepare();
+            if (autoplay) { player.play(); scheduleStartupTimeout(token,28000); }
+            else status.setText("تم تجهيز المصدر من " + name + ". اضغط تشغيل لبدء المشاهدة.");
+        } catch (Exception e) { failCurrentServer(token,"إعداد المشغل",e.getClass().getSimpleName()+": "+e.getMessage()); }
+    }
+
+    private void scheduleStartupTimeout(int token,long delayMs) {
+        if (startupTimeout != null) playbackHandler.removeCallbacks(startupTimeout);
+        startupTimeout = () -> {
+            if (token == attemptToken && player != null && player.getPlayWhenReady() && !player.isPlaying() && player.getPlaybackState() != Player.STATE_ENDED)
+                failCurrentServer(token,playbackConfirmed?"Segment/استمرار التشغيل":"اتصال/تشغيل","انتهت مهلة انتظار التشغيل دون استمرار الفيديو.");
+        };
+        playbackHandler.postDelayed(startupTimeout,delayMs);
+    }
+
+    private void schedulePlaybackConfirmation(int token) {
+        if (playbackConfirmation != null) playbackHandler.removeCallbacks(playbackConfirmation);
+        playbackConfirmation = () -> {
+            if (token != attemptToken || playbackConfirmed || player == null) return;
+            if (player.getPlaybackState() == Player.STATE_READY && player.isPlaying()) {
+                playbackConfirmed=true;
+                if (startupTimeout != null) playbackHandler.removeCallbacks(startupTimeout);
+                status.setText("● يعمل الآن بنجاح عبر " + currentServerName());
+            } else if (autoplay) {
+                scheduleStartupTimeout(token,18000);
+            }
+        };
+        playbackHandler.postDelayed(playbackConfirmation,7000);
+    }
+
+    private void cancelPlaybackChecks() {
+        if (startupTimeout != null) playbackHandler.removeCallbacks(startupTimeout);
+        if (playbackConfirmation != null) playbackHandler.removeCallbacks(playbackConfirmation);
+        startupTimeout=null; playbackConfirmation=null;
+    }
+
+    private String classifyPlaybackStage(PlaybackException error) {
+        StringBuilder details=new StringBuilder(String.valueOf(error));
+        Throwable cause=error.getCause(); int depth=0;
+        while(cause!=null && depth++<8){details.append(' ').append(cause.getClass().getName()).append(' ').append(cause.getMessage());cause=cause.getCause();}
+        String detail=details.toString().toLowerCase(Locale.ROOT);
+        if (detail.contains("hlsmediachunk") || detail.contains("segment") || detail.contains("chunk") || detail.contains(".ts")) return "Segment";
+        if (detail.contains("playlist") || detail.contains("manifest") || detail.contains("m3u8") || detail.contains("hlsplaylist")) return "Playlist";
+        if (detail.contains("http") || detail.contains("connect") || detail.contains("timeout") || detail.contains("datasource")) return "اتصال";
+        return "تشغيل";
+    }
+
+    private void failCurrentServer(int token,String stage,String message) {
+        if (token != attemptToken || isFinishing() || failureHandled) return;
+        failureHandled = true;
+        cancelPlaybackChecks();
+        String failed=currentServerName();
+        if (failed.isEmpty()) failed="سيرفر "+(selectedServer+1);
+        if (!failedServerNames.contains(failed)) failedServerNames.add(failed);
+        PlaybackLog.record(this,failed,mediaTitle,stage,message==null?"Unknown error":message);
+        if (player != null) { player.stop(); player.clearMediaItems(); }
+        int next=selectedServer+1;
+        while (next<servers.length() && attemptedServers.contains(next)) next++;
+        if (autoFailover && next<servers.length()) {
+            status.setText("تعذر تشغيل "+failed+" ("+stage+")؛ تجربة السيرفر التالي...");
+            final int nextIndex=next;
+            playerView.postDelayed(() -> playServer(nextIndex),250);
+        } else {
+            StringBuilder report=new StringBuilder("لم ينجح تشغيل هذا المحتوى عبر السيرفرات المتاحة.\n\nالسيرفرات التي فشلت:");
+            for(String name:failedServerNames) report.append("\n• ").append(name);
+            report.append("\n\nتم حفظ تفاصيل الأخطاء في تقرير التشخيص.");
+            status.setText("تعذر تشغيل الفيديو عبر جميع السيرفرات.");
+            new android.app.AlertDialog.Builder(PlayerActivity.this)
+                    .setTitle("تعذر تشغيل المحتوى")
+                    .setMessage(report.toString())
+                    .setPositiveButton("تصدير التقرير",(d,w)->PlaybackLog.shareReport(this))
+                    .setNegativeButton("إغلاق",null).show();
         }
     }
 
@@ -473,7 +570,7 @@ public class PlayerActivity extends AppCompatActivity {
                     else if (which == 1) enterPip();
                     else if (which == 2) chooseSpeed();
                     else if (which == 3) chooseResizeMode();
-                    else if (which == 4 && selectedServer >= 0) playServer(selectedServer);
+                    else if (which == 4 && selectedServer >= 0) { attemptedServers.clear(); failedServerNames.clear(); playServer(selectedServer); }
                 }).setNegativeButton("إغلاق", null).show();
     }
 
@@ -497,6 +594,7 @@ public class PlayerActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        cancelPlaybackChecks();
         if (player != null) {
             playerView.setPlayer(null);
             player.release();

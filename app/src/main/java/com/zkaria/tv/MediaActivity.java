@@ -19,7 +19,14 @@ public class MediaActivity extends Activity {
     private static final String AUTH="Bearer AuHLIRR82MvrdTTeaQKUxdA7mlNuk0WD6NnX2ffpn0wqeMP5zwkCClOHClRIbCFf";
     private static final String UA="EasyPlex (Android 10; STK-LX1; HUAWEI HWSTK-HF; ar)";
     private LinearLayout root,content,bar;
+    private ScrollView mediaScroll;
     private TextView status,heading;
+    private Object currentPageData;
+    private final ArrayDeque<PageSnapshot> pageHistory = new ArrayDeque<>();
+    private static final class PageSnapshot {
+        final Object data; final String section; final int scrollY; final int page;
+        PageSnapshot(Object d,String s,int y,int p){data=d;section=s;scrollY=y;page=p;}
+    }
     private EditText search;
     private int page=1;
     private String section="movies";
@@ -38,19 +45,19 @@ public class MediaActivity extends Activity {
     private void build(){
         root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(14),dp(12),dp(14),dp(14));root.setBackgroundColor(0xFF090914);
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-        Button back=btn("‹ رجوع");top.addView(back,new LinearLayout.LayoutParams(dp(82),dp(44)));back.setOnClickListener(v->finish());
-        TextView brand=txt("ZKARIA  •  مكتبة المشاهدة",18,Color.WHITE,true);brand.setPadding(dp(12),0,0,0);top.addView(brand);root.addView(top);
+        Button back=btn("‹ رجوع");top.addView(back,new LinearLayout.LayoutParams(dp(82),dp(44)));back.setOnClickListener(v->navigateBack());
+        TextView brand=txt("ZAKARIA TV  •  مكتبة المشاهدة",18,Color.WHITE,true);brand.setPadding(dp(12),0,0,0);top.addView(brand);root.addView(top);
         TextView hero=txt("الأفلام والمسلسلات والأنمي",22,Color.WHITE,true);hero.setPadding(0,dp(20),0,dp(5));root.addView(hero);
-        TextView desc=txt("المحتوى والصور وروابط المشاهدة من API المرفق",12,0xFFB8B0CC,false);root.addView(desc);
+        TextView desc=txt("المحتوى والصور من API؛ يبدأ اختبار السيرفرات عند الضغط على تشغيل",12,0xFFB8B0CC,false);root.addView(desc);
         HorizontalScrollView hsv=new HorizontalScrollView(this);hsv.setHorizontalScrollBarEnabled(false);bar=new LinearLayout(this);bar.setPadding(0,dp(12),0,dp(10));
         String[] labels={"🎬 الأفلام","📺 المسلسلات","🎌 الأنمي"};
         String[] keys={"movies","series","animes"};
-        for(int i=0;i<keys.length;i++){final String k=keys[i];Button b=btn(labels[i]);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(44));p.setMargins(0,0,dp(8),0);bar.addView(b,p);b.setOnClickListener(v->{section=k;page=1;loadList();});}
+        for(int i=0;i<keys.length;i++){final String k=keys[i];Button b=btn(labels[i]);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(44));p.setMargins(0,0,dp(8),0);bar.addView(b,p);b.setOnClickListener(v->{section=k;page=1;pageHistory.clear();currentPageData=null;loadList();});}
         hsv.addView(bar);root.addView(hsv);
         search=new EditText(this);search.setSingleLine(true);search.setTextColor(Color.WHITE);search.setHintTextColor(0xFF9B93AE);search.setHint("ابحث عن فيلم أو مسلسل أو أنمي");search.setPadding(dp(14),0,dp(14),0);search.setBackground(bg(0xFF191526,14));root.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));
         Button find=btn("بحث");root.addView(find,new LinearLayout.LayoutParams(-1,dp(43)));find.setOnClickListener(v->doSearch(search.getText().toString().trim()));
         status=txt("جاري الاتصال...",12,0xFFBDB5D0,false);status.setPadding(0,dp(10),0,dp(8));root.addView(status);
-        ScrollView scroll=new ScrollView(this);content=new LinearLayout(this);content.setOrientation(1);scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        mediaScroll=new ScrollView(this);content=new LinearLayout(this);content.setOrientation(1);mediaScroll.addView(content);root.addView(mediaScroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
     }
     private JSONObject get(String path)throws Exception{
@@ -89,6 +96,7 @@ public class MediaActivity extends Activity {
     private void loadList(){final String sec=section;final int pg=page;async("تحميل المحتوى...",()->{String ep=sec.equals("movies")?"genres/movies/all/"+TOKEN+"?page="+pg:sec.equals("series")?"genres/series/all/"+TOKEN+"?page="+pg:"genres/animes/all/"+TOKEN+"?page="+pg;return get(ep);});}
     private void doSearch(String q){if(q.isEmpty()){status.setText("اكتب اسم ما تريد البحث عنه");return;}async("البحث...",()->get("search/"+URLEncoder.encode(q,"UTF-8").replace("+","%20")+"|vide/"+TOKEN));}
     private void show(Object result){
+        currentPageData=result;
         content.removeAllViews();
         if(result instanceof JSONArray){renderEpisodes((JSONArray)result,false,0);return;}
         if(result instanceof JSONObject){JSONObject o=(JSONObject)result;
@@ -107,7 +115,16 @@ public class MediaActivity extends Activity {
             Button open=btn("التفاصيل");info.addView(open,new LinearLayout.LayoutParams(-2,dp(40)));View.OnClickListener click=v->{if(id<0)return;String t=type;if(t.isEmpty())t=section.equals("movies")?"movie":section.equals("animes")?"anime":"serie";openDetail(t,id);};card.setOnClickListener(click);open.setOnClickListener(click);
         }}
     private void addPaging(){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER);Button prev=btn("السابق"),next=btn("التالي");row.addView(prev);row.addView(next);content.addView(row);prev.setOnClickListener(v->{if(page>1){page--;loadList();}});next.setOnClickListener(v->{page++;loadList();});}
-    private void openDetail(String type,int id){async("تحميل التفاصيل...",()->{section=type.equals("anime")?"animes":type.equals("serie")?"series":"movies";JSONObject o=get(type.equals("movie")?"media/detail/"+id+"/"+TOKEN:type.equals("anime")?"animes/show/"+id+"/"+TOKEN:"series/show/"+id+"/"+TOKEN);return o;});}
+    private void pushPage(){if(currentPageData!=null)pageHistory.push(new PageSnapshot(currentPageData,section,mediaScroll==null?0:mediaScroll.getScrollY(),page));}
+    private void navigateBack(){
+        if(!pageHistory.isEmpty()){
+            PageSnapshot previous=pageHistory.pop(); section=previous.section; page=previous.page; show(previous.data);
+            if(mediaScroll!=null)mediaScroll.post(()->mediaScroll.scrollTo(0,previous.scrollY));
+            status.setText("● تم الرجوع إلى الصفحة السابقة");
+        } else finish();
+    }
+    @Override public void onBackPressed(){navigateBack();}
+    private void openDetail(String type,int id){pushPage();async("تحميل التفاصيل...",()->{section=type.equals("anime")?"animes":type.equals("serie")?"series":"movies";JSONObject o=get(type.equals("movie")?"media/detail/"+id+"/"+TOKEN:type.equals("anime")?"animes/show/"+id+"/"+TOKEN:"series/show/"+id+"/"+TOKEN);return o;});}
     private void renderMovie(JSONObject o){
         content.removeAllViews();
         content.addView(txt(o.optString("title","فيلم"),22,Color.WHITE,true));
@@ -119,7 +136,7 @@ public class MediaActivity extends Activity {
         play.setOnClickListener(v->prepareAndPlay(vids,o.optString("title","فيلم")));
     }
     private void renderShow(JSONObject o,boolean anime){content.removeAllViews();content.addView(txt(o.optString("name",""),22,Color.WHITE,true));addPoster(o.optString("poster_path",""));content.addView(txt(o.optString("overview","لا يوجد وصف"),14,0xFFD0C9DE,false));JSONArray seasons=o.optJSONArray("seasons");if(seasons==null||seasons.length()==0){content.addView(txt("لا توجد مواسم متاحة.",13,0xFFB8B0CC,false));return;}for(int i=0;i<seasons.length();i++){JSONObject s=seasons.optJSONObject(i);if(s==null)continue;int id=s.optInt("id");Button b=btn(s.optString("name","الموسم "+(i+1)));content.addView(b,new LinearLayout.LayoutParams(-1,dp(48)));b.setOnClickListener(v->loadSeason(id,anime));}}
-    private void loadSeason(int id,boolean anime){async("تحميل الحلقات...",()->{JSONObject o=get(anime?"animes/seasons/"+id+"/"+TOKEN+"?page=1":"series/season/"+id+"/"+TOKEN);JSONArray a=o.optJSONArray("episodes");if(a==null)a=o.optJSONArray("data");return a==null?new JSONArray():a;});}
+    private void loadSeason(int id,boolean anime){pushPage();async("تحميل الحلقات...",()->{JSONObject o=get(anime?"animes/seasons/"+id+"/"+TOKEN+"?page=1":"series/season/"+id+"/"+TOKEN);JSONArray a=o.optJSONArray("episodes");if(a==null)a=o.optJSONArray("data");return a==null?new JSONArray():a;});}
     private void renderEpisodes(JSONArray a,boolean unused,int ignored){
         if(a==null||a.length()==0){status.setText("لا توجد حلقات.");return;}
         content.removeAllViews();
@@ -137,54 +154,15 @@ public class MediaActivity extends Activity {
         }
     }
 
-    /** Resolve every available source in the background; only successful direct streams reach Media3. */
+    /** Pass raw provider links to PlayerActivity. Extraction starts only after the user taps Play. */
     private void prepareAndPlay(JSONArray videos,String mediaTitle){
         if(videos==null||videos.length()==0){status.setText("لا توجد مصادر تشغيل لهذا المحتوى.");return;}
-        status.setText("⏳ جاري تجربة السيرفرات تلقائياً...");
-        new Thread(()->{
-            JSONArray playable=new JSONArray();
-            JSONArray failed=new JSONArray();
-            for(int i=0;i<videos.length();i++){
-                JSONObject source=videos.optJSONObject(i);if(source==null)continue;
-                String name=source.optString("server","سيرفر "+(i+1));
-                String url=source.optString("link","").trim();
-                if(url.isEmpty()){failed.put(name);continue;}
-                try{
-                    JSONObject resolved;
-                    if(isDirect(url)){
-                        resolved=new JSONObject();resolved.put("url",url);
-                        resolved.put("referer",source.optString("referer",""));
-                        resolved.put("userAgent",source.optString("userAgent",""));
-                    }else resolved=ServerResolver.resolve(this,url);
-                    String direct=resolved.optString("url","");
-                    if(!isDirect(direct))throw new Exception("not direct");
-                    JSONObject item=new JSONObject();
-                    item.put("serverName",name);item.put("url",direct);
-                    JSONObject headers=new JSONObject();
-                    String ref=resolved.optString("referer","");String ua=resolved.optString("userAgent","");
-                    if(!ref.isEmpty())headers.put("Referer",ref);
-                    if(!ua.isEmpty())headers.put("User-Agent",ua);
-                    item.put("headers",headers);playable.put(item);
-                }catch(Exception failure){failed.put(name);}
-                final int tried=i+1,total=videos.length();
-                runOnUiThread(()->{if(!isFinishing())status.setText("⏳ فحص السيرفرات "+tried+"/"+total);});
-            }
-            runOnUiThread(()->{
-                if(isFinishing())return;
-                if(playable.length()==0){
-                    StringBuilder report=new StringBuilder("لم ينجح أي سيرفر في استخراج رابط مباشر.\nالسيرفرات التي تحتاج تحديثاً:\n");
-                    for(int i=0;i<failed.length();i++)report.append("• ").append(failed.optString(i)).append("\n");
-                    status.setText(report.toString());
-                    return;
-                }
-                Intent in=new Intent(this,PlayerActivity.class);
-                in.putExtra("channel_name",mediaTitle);
-                in.putExtra("servers",playable.toString());
-                in.putExtra("auto_failover",true);
-                in.putExtra("failed_servers",failed.toString());
-                startActivity(in);
-            });
-        },"ZAKARIA-AutoServers").start();
+        Intent in=new Intent(this,PlayerActivity.class);
+        in.putExtra("channel_name",mediaTitle);
+        in.putExtra("servers",videos.toString());
+        in.putExtra("auto_failover",true);
+        in.putExtra("media_title",mediaTitle);
+        startActivity(in);
     }
     private boolean isDirect(String u){if(u==null)return false;String x=u.toLowerCase(Locale.ROOT);return x.matches("(?s).*\\.(m3u8|mp4|m4v|webm|mpd|mp3|aac)(\\?.*)?$")||x.contains(".m3u8?")||x.contains("type=m3u8")||x.contains("format=mp4");}
     private void addPoster(String u){ImageView im=new ImageView(this);im.setScaleType(ImageView.ScaleType.CENTER_CROP);content.addView(im,new LinearLayout.LayoutParams(dp(150),dp(210)));loadImage(u,im);}

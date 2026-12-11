@@ -30,8 +30,13 @@ public class SettingsActivity extends Activity {
         addSwitch(body,"التشغيل التلقائي","autoplay",true);
         body.addView(label("التخزين والبيانات",17,true));
         Button cache=button("مسح Cache التطبيق");body.addView(cache);cache.setOnClickListener(v->{deleteContents(getCacheDir());getSharedPreferences("media_api_cache",0).edit().clear().apply();MediaActivity.clearImageCache();Toast.makeText(this,"تم مسح Cache التطبيق",Toast.LENGTH_SHORT).show();});
+        body.addView(label("تشخيص السيرفرات",17,true));
+        Button report=button("تصدير تقرير السيرفرات الفاشلة");body.addView(report);
+        report.setOnClickListener(v->PlaybackLog.shareReport(this));
+        Button clearReport=button("مسح سجل الإخفاقات");body.addView(clearReport);
+        clearReport.setOnClickListener(v->{new android.app.AlertDialog.Builder(this).setTitle("مسح سجل الإخفاقات؟").setMessage("سيتم حذف تقرير الأخطاء المحفوظ محلياً.").setNegativeButton("إلغاء",null).setPositiveButton("مسح",(d,w)->{PlaybackLog.clear(this);Toast.makeText(this,"تم مسح سجل الإخفاقات",Toast.LENGTH_SHORT).show();}).show();});
         body.addView(label("حول التطبيق",17,true));
-        TextView about=label("ZAKARIA TV ULTRA\nPackage: com.zkaria.tv\nVersion: 3.0\nAndroid: 10 وما فوق\nمصادر المحتوى واتصالاتها تبقى وفق إعدادات المشروع الأصلي.",13,false);
+        TextView about=label("ZAKARIA TV ULTRA\nPackage: com.zkaria.tv\nVersion: 3.0\nAndroid: 10 وما فوق\nمحركات السيرفرات مستقلة، ولا تُعرض روابط HLS في الواجهة.",13,false);
         about.setTextColor(0xFFB9B2CC);about.setPadding(dp(10),dp(10),dp(10),dp(20));body.addView(about);
         setContentView(root);
     }
