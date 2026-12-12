@@ -33,13 +33,13 @@ public class SettingsActivity extends Activity {
         body.addView(label("التخزين والبيانات",17,true));
         Button cache=button("مسح Cache التطبيق");body.addView(cache);cache.setOnClickListener(v->{deleteContents(getCacheDir());getSharedPreferences("media_api_cache",0).edit().clear().apply();MediaActivity.clearImageCache();Toast.makeText(this,"تم مسح Cache التطبيق",Toast.LENGTH_SHORT).show();});
         body.addView(label("مصادر خارجية",17,true));
-        body.addView(label("مصدر قنوات ZAKOU IPTV الإضافي",14,true));
+        body.addView(label("مصدر المكتبة الثانية ZAKOU IPTV (قنوات وأفلام)",14,true));
         EditText feedUrl=new EditText(this); feedUrl.setSingleLine(true); feedUrl.setTextColor(Color.WHITE); feedUrl.setHintTextColor(0xFF9292A0);
         feedUrl.setHint("https://your-server.example"); feedUrl.setText(prefs.getString("zakou_feed_url",""));
         feedUrl.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI); feedUrl.setPadding(dp(12),0,dp(12),0); feedUrl.setBackground(bg(0xFF171923));
         LinearLayout.LayoutParams feedParams=new LinearLayout.LayoutParams(-1,dp(48)); feedParams.topMargin=dp(8); body.addView(feedUrl,feedParams);
-        TextView feedHelp=label("ضع عنوان السيرفر الذي يشغّل iptv_server.py بدون / في النهاية. يمكن استخدام عنوان محلي على الهاتف أو عنوان الاستضافة العام.",11,false); feedHelp.setTextColor(0xFFB8B5C8); feedHelp.setPadding(dp(4),dp(6),dp(4),0); body.addView(feedHelp);
-        Button saveFeed=button("حفظ مصدر القنوات الإضافي"); body.addView(saveFeed);
+        TextView feedHelp=label("ضع عنوان السيرفر الذي يشغّل Flask بدون / في النهاية. تستخدم المكتبة /api/categories/live و /api/categories/vod و /api/channels؛ يجب أن يكون السيرفر متاحاً من الهاتف.",11,false); feedHelp.setTextColor(0xFFB8B5C8); feedHelp.setPadding(dp(4),dp(6),dp(4),0); body.addView(feedHelp);
+        Button saveFeed=button("حفظ مصدر المكتبة الثانية"); body.addView(saveFeed);
         saveFeed.setOnClickListener(v->{String value=feedUrl.getText().toString().trim(); while(value.endsWith("/"))value=value.substring(0,value.length()-1);
             if(!value.isEmpty()&&!(value.startsWith("http://")||value.startsWith("https://"))){Toast.makeText(this,"أدخل عنواناً يبدأ بـ http:// أو https://",Toast.LENGTH_LONG).show();return;}
             prefs.edit().putString("zakou_feed_url",value).apply(); Toast.makeText(this,"تم حفظ المصدر. ارجع للرئيسية لإعادة تحميل القنوات.",Toast.LENGTH_LONG).show();});

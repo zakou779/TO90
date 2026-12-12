@@ -22,6 +22,8 @@
             </intent-filter>
         </activity>
         <activity android:name=".MediaActivity" android:exported="false" />
+        <activity android:name=".Library2Activity" android:exported="false" />
+        <activity android:name=".Library2WebPlayerActivity" android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:exported="false" />
 
         <activity
             android:name=".PlayerActivity"

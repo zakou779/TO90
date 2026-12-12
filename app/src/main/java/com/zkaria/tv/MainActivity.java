@@ -106,6 +106,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams sh3=new LinearLayout.LayoutParams(0,dp(46),1); sh3.setMargins(dp(6),0,0,0); shortcuts.addView(anime,sh3);
         page.addView(shortcuts); movies.setOnClickListener(v->openLibrary("movies")); series.setOnClickListener(v->openLibrary("series")); anime.setOnClickListener(v->openLibrary("animes"));
 
+        Button library2=shortcut("▣  المكتبة الثانية • قنوات وأفلام");
+        LinearLayout.LayoutParams l2p=new LinearLayout.LayoutParams(-1,dp(46)); l2p.topMargin=dp(8); page.addView(library2,l2p);
+        library2.setOnClickListener(v->startActivity(new Intent(this,Library2Activity.class)));
+
         LinearLayout liveHeader=new LinearLayout(this); liveHeader.setGravity(Gravity.CENTER_VERTICAL); liveHeader.setPadding(dp(2),dp(18),dp(2),dp(7));
         liveAnchor=liveHeader;
         TextView liveTitle=text("القنوات المباشرة",18,Color.WHITE,true); liveHeader.addView(liveTitle,new LinearLayout.LayoutParams(0,-2,1));

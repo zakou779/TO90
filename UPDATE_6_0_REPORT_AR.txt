@@ -1,0 +1,29 @@
+تقرير ZAKARIA TV 6.0
+====================
+
+تمت إضافة مكتبة ثانية مستقلة إلى المشروع المرفق ZAKARIA_TV_5_0_UPDATE.zip.
+
+التعديلات:
+- إضافة Library2Activity.java لعرض قنوات وأفلام مصدر Flask.
+- إضافة Library2WebPlayerActivity.java لتشغيل رابط الفيلم في WebView داخلي بملء الشاشة.
+- إضافة مدخل للمكتبة الثانية في الصفحة الرئيسية.
+- تسجيل الشاشتين الجديدتين في AndroidManifest.xml.
+- تحديث نص إعدادات رابط المصدر ليشمل القنوات والأفلام والتصنيفات.
+- رفع versionCode إلى 11 وversionName إلى 6.0.
+- إضافة patch مرجعي لإصلاح مسار VOD في Flask دون تغيير مسار LIVE.
+
+الحفاظ على الوظائف:
+- لم تُستبدل MainActivity API الأصلي أو endpoint channels/{id}/stream.
+- لم تُعدّل MediaActivity الحالية.
+- لم تُعدّل ServerResolver أو ملفات محركات السيرفرات السبعة.
+- مسار القنوات الإضافية يبقى على Flask /live/TT/TT/{id}.ts.
+- مسار الأفلام الجديدة يقرأ original_url من API ويعرض الرابط داخل WebView.
+
+الاختبارات:
+- AndroidManifest XML: ناجح.
+- javac syntax parse: لا توجد أخطاء صياغة في ملفات Java بعد الفحص؛ ظهرت أخطاء غياب مكتبات Android/Media3 فقط عند محاولة compile كاملة.
+- Gradle assembleDebug: لم ينفذ، لعدم توفر Gradle وAndroid SDK في بيئة التنفيذ.
+- API حقيقي / تشغيل حي / تشغيل فيلم: لم يختبر لعدم توفر عنوان Flask فعلي واتصال بالمصدر.
+- ZIP integrity: سيُختبر بعد إنشاء الحزمة.
+
+مهم: هذا تحديث مصدر Android وليس APK معتمداً. لا أضمن تشغيل كل روابط الأفلام قبل اختبارها على جهاز فعلي؛ دعم WebView يعتمد على نوع الملف وقدرات Chromium والرابط الذي يعيده المصدر.
