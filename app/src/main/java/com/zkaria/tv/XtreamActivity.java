@@ -1,58 +1,68 @@
 package com.zkaria.tv;
 
-import android.app.*;
-import android.content.*;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.*;
+import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
+import android.view.inputmethod.InputMethodManager;
+import android.content.Context;
 import android.widget.*;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.net.*;
+import java.io.*;
+import java.util.*;
 
-public class XtreamActivity extends Activity {
-    private LinearLayout root;
-    private TextView state,ipText,userText,passText,apiText,m3uText;
-    private final Handler handler=new Handler(Looper.getMainLooper());
-    private final Runnable refresher=new Runnable(){public void run(){refresh();handler.postDelayed(this,1200);}};
-    private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
+/** Xtream-compatible client for accounts and streams the user is authorized to access. */
+public final class XtreamActivity extends Activity {
+    private static final String PREF="xtream_profile";
+    private EditText hostInput,userInput,passInput;
+    private LinearLayout content,categories;
+    private TextView state;
+    private String base="", username="", password="", selectedCategory="all";
+    private JSONArray allStreams=new JSONArray(), allCategories=new JSONArray();
+    private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private TextView label(String s,int size,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(Color.WHITE);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
-    private GradientDrawable bg(int color){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(15));d.setStroke(dp(1),0xFF453064);return d;}
-    private Button btn(String s,int color){Button b=new Button(this);b.setText(s);b.setTextColor(Color.WHITE);b.setTextSize(14);b.setAllCaps(false);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));return b;}
-    private String username,password;
-    @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(0xFF090914);getWindow().setNavigationBarColor(0xFF090914);ensureCredentials();build();}
-    private void ensureCredentials(){android.content.SharedPreferences p=getSharedPreferences("xtream",0);username=p.getString("username",null);password=p.getString("password",null);if(username==null||password==null){java.security.SecureRandom r=new java.security.SecureRandom();username="zk"+java.util.UUID.randomUUID().toString().replace("-","").substring(0,8);password=java.util.UUID.randomUUID().toString().replace("-","").substring(0,16);p.edit().putString("username",username).putString("password",password).apply();}}
+    private GradientDrawable bg(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));d.setStroke(dp(1),0xFF34384A);return d;}
+    private Button button(String s){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF6255D9));return b;}
+
+    @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(0xFF080A13);getWindow().setNavigationBarColor(0xFF080A13);build();loadSaved();}
     private void build(){
-        ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(18),dp(18),dp(24));root.setBackgroundColor(0xFF090914);scroll.addView(root);setContentView(scroll);
-        Button back=btn("‹ رجوع",0xFF292044);root.addView(back,new LinearLayout.LayoutParams(-2,dp(44)));back.setOnClickListener(v->finish());
-        TextView title=label("Xtream Server",25,true);title.setPadding(0,dp(20),0,dp(4));root.addView(title);
-        TextView sub=label("حوّل قنوات Zkaria TV إلى سيرفر محلي لتشغيلها على التلفاز وتطبيقات IPTV.",13,false);sub.setTextColor(0xFFB9B2CC);root.addView(sub);
-        LinearLayout statusCard=new LinearLayout(this);statusCard.setOrientation(1);statusCard.setPadding(dp(15),dp(14),dp(15),dp(14));statusCard.setBackground(bg(0xFF171326));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(18);root.addView(statusCard,cp);
-        state=label("● السيرفر متوقف",17,true);statusCard.addView(state);
-        ipText=label("IP: --",14,false);ipText.setPadding(0,dp(8),0,0);statusCard.addView(ipText);
-        TextView port=label("Port: 8888  •  Protocol: HTTP",13,false);port.setTextColor(0xFFB9B2CC);statusCard.addView(port);
-        LinearLayout actions=new LinearLayout(this);actions.setOrientation(1);LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);ap.topMargin=dp(14);root.addView(actions,ap);
-        Button start=btn("▶  تشغيل السيرفر",0xFF7628E8);actions.addView(start,new LinearLayout.LayoutParams(-1,dp(52)));
-        Button stop=btn("■  إيقاف السيرفر",0xFF44304F);LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(48));sp.topMargin=dp(8);actions.addView(stop,sp);
-        start.setOnClickListener(v->startServer());stop.setOnClickListener(v->stopServer());
-        TextView creds=label("بيانات الدخول",18,true);creds.setPadding(0,dp(22),0,dp(8));root.addView(creds);
-        userText=label("اسم المستخدم: "+username,15,false);passText=label("كلمة المرور: "+password,15,false);userText.setPadding(dp(14),dp(12),dp(14),dp(12));passText.setPadding(dp(14),dp(12),dp(14),dp(12));userText.setBackground(bg(0xFF171326));passText.setBackground(bg(0xFF171326));root.addView(userText);LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,-2);pp.topMargin=dp(7);root.addView(passText,pp);
-        TextView links=label("روابط الاتصال",18,true);links.setPadding(0,dp(22),0,dp(8));root.addView(links);
-        apiText=label("Xtream URL: http://IP:8888",13,false);m3uText=label("M3U: رابط قائمة القنوات المحلية",12,false);apiText.setPadding(dp(12),dp(12),dp(12),dp(12));m3uText.setPadding(dp(12),dp(12),dp(12),dp(12));apiText.setBackground(bg(0xFF171326));m3uText.setBackground(bg(0xFF171326));root.addView(apiText);LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,-2);mp.topMargin=dp(7);root.addView(m3uText,mp);
-        Button copy=btn("نسخ رابط M3U",0xFF6421C8);LinearLayout.LayoutParams cop=new LinearLayout.LayoutParams(-1,dp(46));cop.topMargin=dp(9);root.addView(copy,cop);copy.setOnClickListener(v->copyM3u());
-        Button copyLogin=btn("نسخ بيانات Xtream كاملة",0xFF49306F);LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-1,dp(46));clp.topMargin=dp(7);root.addView(copyLogin,clp);copyLogin.setOnClickListener(v->copyLogin());
-        Button help=btn("📘  تعليمات تشغيل السيرفر على التلفاز",0xFF168BCB);LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,dp(50));hp.topMargin=dp(12);root.addView(help,hp);help.setOnClickListener(v->showHelp());
-        TextView note=label("ملاحظة: الهاتف والتلفاز يجب أن يكونا متصلين بنفس شبكة Wi‑Fi. أبقِ التطبيق أو إشعار السيرفر فعالاً أثناء المشاهدة.",12,false);note.setTextColor(0xFFB9B2CC);note.setPadding(0,dp(15),0,0);root.addView(note);
-        refresh();
+        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(16),dp(12),dp(16),dp(12));root.setBackgroundColor(0xFF080A13);
+        LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);Button back=button("‹ رجوع");top.addView(back);back.setOnClickListener(v->finish());TextView title=label("اتصال Xtream",21,true);title.setPadding(dp(12),0,0,0);top.addView(title);root.addView(top);
+        TextView note=label("أضف بيانات اشتراك تملك صلاحية استخدامه. لا يلزم تطابق IP الهاتف والتلفاز مع السيرفر البعيد. الحسابات تحفظ محلياً.",12,false);note.setTextColor(0xFFB9BBD0);note.setPadding(0,dp(10),0,dp(10));root.addView(note);
+        hostInput=field("عنوان السيرفر مثال: http://server.example:8080");userInput=field("اسم المستخدم");passInput=field("كلمة المرور");passInput.setInputType(129);
+        root.addView(hostInput);root.addView(userInput);root.addView(passInput);
+        LinearLayout actions=new LinearLayout(this);Button save=button("حفظ وتحقق من الاتصال"),disable=button("تعطيل الحساب");LinearLayout.LayoutParams a=new LinearLayout.LayoutParams(0,dp(48),1);a.setMargins(0,dp(8),dp(5),0);actions.addView(save,a);LinearLayout.LayoutParams b=new LinearLayout.LayoutParams(0,dp(48),1);b.setMargins(dp(5),dp(8),0,0);actions.addView(disable,b);root.addView(actions);
+        save.setOnClickListener(v->connectAndSave());disable.setOnClickListener(v->{getSharedPreferences(PREF,0).edit().putBoolean("enabled",false).apply();allStreams=new JSONArray();allCategories=new JSONArray();categories.removeAllViews();content.removeAllViews();state.setText("تم تعطيل الحساب المحفوظ.");});
+        state=label("لم يتم الاتصال بعد.",12,false);state.setTextColor(0xFFFFC46B);state.setPadding(0,dp(12),0,dp(8));root.addView(state);
+        HorizontalScrollView hsv=new HorizontalScrollView(this);hsv.setHorizontalScrollBarEnabled(false);categories=new LinearLayout(this);categories.setPadding(0,dp(6),0,dp(8));hsv.addView(categories);root.addView(hsv);
+        ScrollView scroll=new ScrollView(this);content=new LinearLayout(this);content.setOrientation(1);scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        setContentView(root);
     }
-    private void startServer(){try{Intent i=new Intent(this,XtreamServerService.class);i.setAction(XtreamServerService.ACTION_START);if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);Toast.makeText(this,"جاري تشغيل السيرفر وتحميل القنوات...",Toast.LENGTH_LONG).show();handler.removeCallbacks(refresher);handler.post(refresher);}catch(Exception e){Toast.makeText(this,"تعذر تشغيل السيرفر: "+e.getMessage(),Toast.LENGTH_LONG).show();}}
-    private void stopServer(){try{stopService(new Intent(this,XtreamServerService.class));Toast.makeText(this,"تم طلب إيقاف السيرفر",Toast.LENGTH_SHORT).show();refresh();}catch(Exception e){}}
-    private void refresh(){boolean on=XtreamServerService.isRunning();String ip=XtreamServerService.getLocalIp();String err=XtreamServerService.getLastError();state.setText(on?(err.isEmpty()?"● السيرفر يعمل":"● يعمل مع تنبيه: "+err):"● السيرفر متوقف");state.setTextColor(on?0xFF63E6A0:0xFFFF8A8A);ipText.setText("IP: "+(on?ip:"--"));apiText.setText("Xtream URL: http://"+(on?ip:"IP")+":8888");m3uText.setText("M3U: http://"+(on?ip:"IP")+":8888/get.php?username="+username+"&password="+password+"&type=m3u_plus");}
-    private void copyM3u(){if(!XtreamServerService.isRunning()){Toast.makeText(this,"شغّل السيرفر أولاً",Toast.LENGTH_SHORT).show();return;}String u="http://"+XtreamServerService.getLocalIp()+":8888/get.php?username="+username+"&password="+password+"&type=m3u_plus";((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Zkaria TV M3U",u));Toast.makeText(this,"تم نسخ رابط M3U",Toast.LENGTH_SHORT).show();}
-    private void copyLogin(){if(!XtreamServerService.isRunning()){Toast.makeText(this,"شغّل السيرفر أولاً",Toast.LENGTH_SHORT).show();return;}String ip=XtreamServerService.getLocalIp();String data="Server: http://"+ip+":8888\nUsername: "+username+"\nPassword: "+password;((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Xtream Login",data));Toast.makeText(this,"تم نسخ بيانات Xtream",Toast.LENGTH_SHORT).show();}
-    private void showHelp(){
-        String msg="1) اتصل بالهاتف والتلفاز بنفس شبكة Wi‑Fi.\n\n2) افتح Zkaria TV ثم الإعدادات ثم Xtream Server.\n\n3) اضغط تشغيل السيرفر وانتظر حتى تظهر حالة (السيرفر يعمل) وعنوان IP.\n\n4) في تطبيق IPTV على التلفاز اختر إضافة Playlist / Xtream Codes API.\n\n5) أدخل البيانات التالية:\nServer / URL: http://عنوان-IP-الظاهر:8888\nUsername: "+username+"\nPassword: "+password+"\n\n6) احفظ أو اضغط Login، وستظهر القنوات والتصنيفات المتاحة في Zkaria TV.\n\nبديل: اختر M3U Playlist والصق رابط M3U الظاهر في صفحة السيرفر.\n\nلإيقاف المشاركة ارجع إلى Zkaria TV واضغط إيقاف السيرفر. إذا تغيّرت شبكة Wi‑Fi فقد يتغير IP ويجب تحديثه في التلفاز.\n\nمهم: الخدمة محلية داخل الشبكة وليست رابطاً عاماً عبر الإنترنت. لا تشارك بيانات الدخول مع أشخاص غير موثوقين.";
-        new AlertDialog.Builder(this).setTitle("طريقة تشغيل Zkaria TV على التلفاز").setMessage(msg).setPositiveButton("فهمت",null).setNeutralButton("نسخ رابط M3U",(d,w)->copyM3u()).show();
+    private EditText field(String hint){EditText e=new EditText(this);e.setSingleLine(true);e.setTextColor(Color.WHITE);e.setHintTextColor(0xFF8E91A8);e.setHint(hint);e.setPadding(dp(13),0,dp(13),0);e.setBackground(bg(0xFF171B29,12));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(49));p.topMargin=dp(7);e.setLayoutParams(p);return e;}
+    private void loadSaved(){android.content.SharedPreferences p=getSharedPreferences(PREF,0);hostInput.setText(p.getString("host",""));userInput.setText(p.getString("username",""));passInput.setText(p.getString("password",""));if(!p.getBoolean("enabled",true))state.setText("الحساب المحفوظ معطّل حالياً.");}
+    private String normalizeHost(String h){String s=h.trim();String suffix="/player_api.php";if(s.endsWith(suffix))s=s.substring(0,s.length()-suffix.length());while(s.endsWith("/"))s=s.substring(0,s.length()-1);return s;}
+    private String enc(String s)throws Exception{return URLEncoder.encode(s,"UTF-8");}
+    private JSONObject api(String action)throws Exception{
+        String url=base+"/player_api.php?username="+enc(username)+"&password="+enc(password)+(action==null?"":"&action="+enc(action));
+        HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();c.setConnectTimeout(12000);c.setReadTimeout(18000);c.setRequestProperty("Accept","application/json");
+        try{int code=c.getResponseCode();InputStream in=code>=200&&code<300?c.getInputStream():c.getErrorStream();ByteArrayOutputStream out=new ByteArrayOutputStream();if(in!=null){byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);in.close();}if(code<200||code>=300)throw new Exception("HTTP "+code);return new JSONObject(out.toString("UTF-8"));}finally{c.disconnect();}
     }
-    @Override protected void onResume(){super.onResume();handler.post(refresher);}
-    @Override protected void onPause(){super.onPause();handler.removeCallbacks(refresher);}
+    private JSONArray apiArray(String action)throws Exception{String url=base+"/player_api.php?username="+enc(username)+"&password="+enc(password)+"&action="+enc(action);HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();c.setConnectTimeout(12000);c.setReadTimeout(20000);try{int code=c.getResponseCode();if(code<200||code>=300)throw new Exception("HTTP "+code);ByteArrayOutputStream o=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)o.write(b,0,n);}Object parsed=new org.json.JSONTokener(o.toString("UTF-8")).nextValue();if(parsed instanceof JSONArray)return (JSONArray)parsed;throw new Exception("API response is not a list");}finally{c.disconnect();}}
+    private void connectAndSave(){base=normalizeHost(hostInput.getText().toString());username=userInput.getText().toString().trim();password=passInput.getText().toString();if(!(base.startsWith("http://")||base.startsWith("https://"))||username.isEmpty()||password.isEmpty()){state.setText("أدخل عنوان السيرفر واسم المستخدم وكلمة المرور بشكل صحيح.");return;}
+        ((InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(passInput.getWindowToken(),0);state.setText("جارٍ التحقق من الحساب...");
+        new Thread(()->{try{JSONObject auth=api(null);JSONObject info=auth.optJSONObject("user_info");if(info==null||info.optInt("auth",0)!=1)throw new Exception("بيانات الحساب غير مقبولة أو الحساب غير نشط.");JSONArray cats=apiArray("get_live_categories");JSONArray streams=apiArray("get_live_streams");getSharedPreferences(PREF,0).edit().putString("host",base).putString("username",username).putString("password",password).putBoolean("enabled",true).apply();runOnUiThread(()->{allCategories=cats;allStreams=streams;state.setText("تم الاتصال. القنوات: "+streams.length()+" • التصنيفات: "+cats.length());renderCategories();renderStreams();});}catch(Exception e){runOnUiThread(()->state.setText("تعذر الاتصال: "+e.getMessage()));}} ,"ZK-XTREAM-CONNECT").start();
+    }
+    private boolean isAgeRestrictedLabel(String value){String x=value==null?"":value.toLowerCase(Locale.ROOT);return x.contains("18+")||x.contains("adult")||x.contains("xxx")||x.contains("محتوى للبالغين")||x.contains("للكبار فقط");}
+    private boolean isSafeStream(JSONObject stream){String name=stream.optString("name","");if(isAgeRestrictedLabel(name))return false;String catId=stream.optString("category_id","");for(int i=0;i<allCategories.length();i++){JSONObject c=allCategories.optJSONObject(i);if(c!=null&&catId.equals(c.optString("category_id"))&&isAgeRestrictedLabel(c.optString("category_name","")))return false;}return true;}
+    private void renderCategories(){categories.removeAllViews();addCategory("كل القنوات","all");for(int i=0;i<allCategories.length();i++){JSONObject c=allCategories.optJSONObject(i);if(c==null)continue;String id=c.optString("category_id"),name=c.optString("category_name","تصنيف");if(!isAgeRestrictedLabel(name))addCategory(name,id);}}
+    private void addCategory(String name,String id){Button b=button(name);b.setTextSize(11);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(id.equals(selectedCategory)?0xFF6255D9:0xFF24293A));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(38));p.setMargins(0,0,dp(6),0);categories.addView(b,p);b.setOnClickListener(v->{selectedCategory=id;renderCategories();renderStreams();});}
+    private void renderStreams(){content.removeAllViews();int count=0;for(int i=0;i<allStreams.length();i++){JSONObject s=allStreams.optJSONObject(i);if(s==null||!isSafeStream(s))continue;String cat=s.optString("category_id","");if(!selectedCategory.equals("all")&&!selectedCategory.equals(cat))continue;String name=s.optString("name","قناة");Button b=button("▶  "+name);b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setBackground(bg(0xFF171B29,12));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(50));p.bottomMargin=dp(7);content.addView(b,p);b.setOnClickListener(v->playStream(s));count++;}if(count==0)content.addView(label("لا توجد قنوات في هذا التصنيف.",13,false));}
+    private void playStream(JSONObject s){try{String id=s.optString("stream_id","");if(id.isEmpty())throw new Exception("Missing stream_id");String ext=s.optString("container_extension","ts");if(ext.isEmpty())ext="ts";String url=base+"/live/"+enc(username)+"/"+enc(password)+"/"+enc(id)+"."+enc(ext);JSONObject source=new JSONObject();source.put("serverName","Xtream");source.put("server","Xtream");source.put("url",url);JSONArray list=new JSONArray();list.put(source);Intent in=new Intent(this,PlayerActivity.class);in.putExtra("channel_name",s.optString("name","Xtream TV"));in.putExtra("servers",list.toString());in.putExtra("playback_mode","live");startActivity(in);}catch(Exception e){Toast.makeText(this,"تعذر تجهيز القناة: "+e.getMessage(),Toast.LENGTH_LONG).show();}}
 }

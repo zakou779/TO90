@@ -26,7 +26,11 @@ public class MainActivity extends Activity {
     private TextView status, title;
     private EditText search;
     private JSONArray allChannels = new JSONArray();
+    private JSONArray zakouChannels = new JSONArray();
+    private JSONArray zakouCategories = new JSONArray();
+    private ArrayList<String> networkIds = new ArrayList<>(), networkNames = new ArrayList<>();
     private String currentNetwork = "all";
+    private String currentBrand = "";
     private boolean favoritesOnly = false;
     private final Set<String> favorites = new HashSet<>();
     private boolean lightTheme = false;
@@ -39,6 +43,7 @@ public class MainActivity extends Activity {
         lightTheme = getSharedPreferences("prefs",0).getBoolean("light_theme", false);
         buildUI();
         loadNetworks();
+        loadZakouFeed();
     }
 
     private int dp(float v){ return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
@@ -87,7 +92,7 @@ public class MainActivity extends Activity {
         TextView heroTitle=text("ليلتك تبدأ من هنا",20,Color.WHITE,true); heroShade.addView(heroTitle);
         TextView heroSub=text("اكتشف مكتبة المشاهدة والقنوات في مكان واحد",12,0xFFE4DFE7,false); heroSub.setPadding(0,dp(3),0,dp(9)); heroShade.addView(heroSub);
         Button explore=new Button(this); explore.setText("استكشف المكتبة  ›"); explore.setAllCaps(false); explore.setTextColor(Color.WHITE); explore.setTextSize(13);
-        explore.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFE11D36));
+        explore.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF6255D9));
         heroShade.addView(explore,new LinearLayout.LayoutParams(-1,dp(43)));
         hero.addView(heroShade,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,dp(188)); hp.bottomMargin=dp(14); page.addView(hero,hp);
@@ -172,33 +177,112 @@ public class MainActivity extends Activity {
                 }}
             }
             allChannels=channels;
-            runOnUiThread(()->{status.setText("تم تحميل "+channels.length()+" قناة من "+ids.size()+" باقة");
-                buildChips(ids,names); renderChannels();});
+            networkIds = new ArrayList<>(ids); networkNames = new ArrayList<>(names);
+            runOnUiThread(()->{status.setText("تم تحميل "+(channels.length()+zakouChannels.length())+" قناة من المصادر المتاحة");
+                buildChips(networkIds,networkNames); renderChannels();});
         }catch(Exception e){runOnUiThread(()->status.setText("تعذر الاتصال: "+e.getMessage()+" — تحقق من اتصال الإنترنت."));}}).start();
     }
+    /** Loads the optional ZAKOU Flask feed without changing the original live API. */
+    private void loadZakouFeed(){
+        String configured=getSharedPreferences("zkaria_settings",0).getString("zakou_feed_url","").trim();
+        if(configured.isEmpty()) return;
+        while(configured.endsWith("/")) configured=configured.substring(0,configured.length()-1);
+        final String base=configured;
+        new Thread(()->{
+            try{
+                JSONArray cats=fetchJsonArray(base+"/api/categories/live");
+                JSONArray raw=fetchChannels(base+"/api/channels?kind=live&limit=1000&offset=0");
+                HashMap<String,String> names=new HashMap<>();
+                for(int i=0;i<cats.length();i++){
+                    JSONObject c=cats.optJSONObject(i); if(c!=null) names.put(c.optString("id"),c.optString("name","قنوات إضافية"));
+                }
+                JSONArray normalized=new JSONArray();
+                for(int i=0;i<raw.length();i++){
+                    JSONObject x=raw.optJSONObject(i); if(x==null) continue;
+                    String id=x.optString("id","").trim(); if(id.isEmpty()) continue;
+                    String cat=x.optString("category","");
+                    JSONObject item=new JSONObject();
+                    item.put("_id","zakou:"+id); item.put("_stream_id",id); item.put("_source","zakou");
+                    item.put("_network","zakou:"+cat); item.put("_networkName",names.containsKey(cat)?names.get(cat):"ZAKOU IPTV");
+                    item.put("name",x.optString("name","قناة")); item.put("logo",x.optString("icon",""));
+                    item.put("_streamUrl",base+"/live/TT/TT/"+id+".ts"); item.put("_feedBase",base);
+                    normalized.put(item);
+                }
+                runOnUiThread(()->{
+                    zakouCategories=cats; zakouChannels=normalized;
+                    status.setText("تم تحميل "+(allChannels.length()+zakouChannels.length())+" قناة من المصادر المتاحة");
+                    buildChips(networkIds,networkNames); renderChannels();
+                });
+            }catch(Exception e){
+                runOnUiThread(()->{ if(status!=null && zakouChannels.length()==0) status.setText("القنوات الأصلية تعمل كالمعتاد • تعذر تحديث مصدر ZAKOU الإضافي"); });
+            }
+        },"ZK-ZAKOU-FEED").start();
+    }
+
+    private JSONArray fetchJsonArray(String address)throws Exception{
+        HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
+        c.setConnectTimeout(12000); c.setReadTimeout(20000); c.setRequestProperty("Accept","application/json");
+        try{int code=c.getResponseCode();InputStream in=(code>=200&&code<300)?c.getInputStream():c.getErrorStream();
+            ByteArrayOutputStream out=new ByteArrayOutputStream(); if(in!=null){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);in.close();}
+            if(code<200||code>=300)throw new IOException("HTTP "+code);return new JSONArray(out.toString("UTF-8"));
+        }finally{c.disconnect();}
+    }
+    private JSONArray fetchChannels(String address)throws Exception{
+        HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
+        c.setConnectTimeout(12000); c.setReadTimeout(25000); c.setRequestProperty("Accept","application/json");
+        try{int code=c.getResponseCode();InputStream in=(code>=200&&code<300)?c.getInputStream():c.getErrorStream();
+            ByteArrayOutputStream out=new ByteArrayOutputStream(); if(in!=null){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);in.close();}
+            if(code<200||code>=300)throw new IOException("HTTP "+code);JSONObject body=new JSONObject(out.toString("UTF-8"));return body.optJSONArray("items")!=null?body.optJSONArray("items"):new JSONArray();
+        }finally{c.disconnect();}
+    }
+
     private void buildChips(ArrayList<String> ids,ArrayList<String> names){
         chips.removeAllViews(); addChip("كل القنوات","all");
         for(int i=0;i<ids.size();i++)addChip(names.get(i),ids.get(i));
+        for(int i=0;i<zakouCategories.length();i++){
+            JSONObject c=zakouCategories.optJSONObject(i); if(c!=null)addChip(c.optString("name","ZAKOU IPTV"),"zakou:"+c.optString("id",""));
+        }
         addChip("★ المفضلة","favorites");
+        boolean hasBein=false,hasMbc=false;
+        for(int i=0;i<allChannels.length();i++){JSONObject c=allChannels.optJSONObject(i);if(c==null)continue;String n=c.optString("name","").toLowerCase(Locale.ROOT);if(n.contains("bein")||n.contains("بي إن")||n.contains("بين سبورت"))hasBein=true;if(n.contains("mbc")||n.contains("ام بي سي")||n.contains("إم بي سي"))hasMbc=true;}
+        if(hasBein)addBrandChip("beIN SPORTS","bein");
+        if(hasMbc)addBrandChip("MBC","mbc");
+    }
+    private void addBrandChip(String label,String brand){
+        TextView t=text(label,12,Color.WHITE,true);t.setPadding(dp(15),dp(10),dp(15),dp(10));t.setBackground(shape(brand.equals(currentBrand)?0xFF6255D9:0xFF1A1720,24,0xFF493F73));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.setMargins(0,0,dp(8),0);chips.addView(t,p);
+        t.setOnClickListener(v->{currentBrand=currentBrand.equals(brand)?"":brand;currentNetwork="all";favoritesOnly=false;title.setText(currentBrand.isEmpty()?"كل القنوات":label);for(int i=0;i<chips.getChildCount();i++){View x=chips.getChildAt(i);if(x instanceof TextView)((TextView)x).setBackground(shape(x==t&&!currentBrand.isEmpty()?0xFF6255D9:0xFF1A1720,24,0xFF493F73));}renderChannels();});
     }
     private void addChip(String label,String id){
         TextView t=text(label,12,Color.WHITE,true); t.setPadding(dp(15),dp(10),dp(15),dp(10));
-        t.setBackground(shape(id.equals(currentNetwork)?0xFFE11D36:0xFF1A1720,24,0xFF59313A));
+        t.setBackground(shape(id.equals(currentNetwork)?0xFF6255D9:0xFF1A1720,24,0xFF59313A));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2); p.setMargins(0,0,dp(8),0); chips.addView(t,p);
-        t.setOnClickListener(v->{currentNetwork=id;favoritesOnly=id.equals("favorites");title.setText(favoritesOnly?"قنواتك المفضلة":"القنوات");
-            for(int i=0;i<chips.getChildCount();i++){View x=chips.getChildAt(i); if(x instanceof TextView)((TextView)x).setBackground(shape(x==t?0xFFE11D36:0xFF1A1720,24,0xFF59313A));}
+        t.setOnClickListener(v->{currentBrand="";currentNetwork=id;favoritesOnly=id.equals("favorites");title.setText(favoritesOnly?"قنواتك المفضلة":"القنوات");
+            for(int i=0;i<chips.getChildCount();i++){View x=chips.getChildAt(i); if(x instanceof TextView)((TextView)x).setBackground(shape(x==t?0xFF6255D9:0xFF1A1720,24,0xFF59313A));}
             renderChannels();});
     }
     private void renderChannels(){
-        if(list==null)return; list.removeAllViews(); String q=search==null?"":search.getText().toString().toLowerCase(Locale.ROOT); int shown=0;
-        for(int i=0;i<allChannels.length();i++){JSONObject ch=allChannels.optJSONObject(i); if(ch==null)continue;
+        if(list==null)return; list.removeAllViews();
+        String q=search==null?"":search.getText().toString().toLowerCase(Locale.ROOT);
+        int shown=renderChannelArray(allChannels,q)+renderChannelArray(zakouChannels,q);
+        if(shown==0){TextView empty=text("لا توجد قنوات مطابقة حالياً",14,0xFFAAA9C2,false); empty.setPadding(0,dp(25),0,dp(25)); list.addView(empty);}
+    }
+    private int renderChannelArray(JSONArray source,String q){
+        int shown=0;
+        for(int i=0;i<source.length();i++){
+            JSONObject ch=source.optJSONObject(i); if(ch==null)continue;
             String id=ch.optString("_id"), name=ch.optString("name","قناة بدون اسم");
             if(!currentNetwork.equals("all")&&!currentNetwork.equals("favorites")&&!currentNetwork.equals(ch.optString("_network")))continue;
+            if(!currentBrand.isEmpty()){
+                String lower=name.toLowerCase(Locale.ROOT);
+                boolean match=currentBrand.equals("bein")?(lower.contains("bein")||lower.contains("بي إن")||lower.contains("بين سبورت")):(lower.contains("mbc")||lower.contains("ام بي سي")||lower.contains("إم بي سي"));
+                if(!match)continue;
+            }
             if(favoritesOnly&&!favorites.contains(id))continue;
             if(!name.toLowerCase(Locale.ROOT).contains(q))continue;
             addChannelCard(ch); shown++;
         }
-        if(shown==0){TextView empty=text("لا توجد قنوات مطابقة حالياً",14,0xFFAAA9C2,false); empty.setPadding(0,dp(25),0,dp(25)); list.addView(empty);}
+        return shown;
     }
     private void addChannelCard(JSONObject ch){
         String id=ch.optString("_id"), name=ch.optString("name","قناة");
@@ -217,8 +301,27 @@ public class MainActivity extends Activity {
         TextView fav=text(favorites.contains(id)?"★":"☆",24,0xFFFFD45C,true); card.addView(fav);
         fav.setOnClickListener(v->{if(favorites.contains(id))favorites.remove(id);else favorites.add(id);
             getSharedPreferences("prefs",0).edit().putStringSet("favorites",new HashSet<>(favorites)).apply(); fav.setText(favorites.contains(id)?"★":"☆");});
-        card.setOnClickListener(v->openChannel(id,name));
+        card.setOnClickListener(v->{
+            if("zakou".equals(ch.optString("_source"))) openZakouChannel(ch);
+            else openChannel(id,name);
+        });
     }
+    private void openZakouChannel(JSONObject channel){
+        String url=channel.optString("_streamUrl","");
+        if(!(url.startsWith("http://")||url.startsWith("https://"))){
+            Toast.makeText(this,"رابط القناة الإضافية غير صالح",Toast.LENGTH_SHORT).show(); return;
+        }
+        try{
+            JSONObject source=new JSONObject(); source.put("serverName","ZAKOU IPTV"); source.put("url",url);
+            JSONArray sources=new JSONArray(); sources.put(source);
+            Intent intent=new Intent(this,PlayerActivity.class);
+            intent.putExtra("channel_name",channel.optString("name","قناة"));
+            intent.putExtra("servers",sources.toString()); intent.putExtra("playback_mode","live");
+            intent.putExtra("poster_url",channel.optString("logo",""));
+            runOnUiThread(()->startActivity(intent));
+        }catch(Exception e){Toast.makeText(this,"تعذر تجهيز القناة",Toast.LENGTH_SHORT).show();}
+    }
+
     private void openChannel(String id,String fallback){
         status.setText("⏳ جاري تجهيز البث...");
         new Thread(()->{try{
@@ -251,6 +354,9 @@ public class MainActivity extends Activity {
         Button advanced = new Button(this); advanced.setText("🛡  الإعدادات المتقدمة والخصوصية"); styleSocial(advanced,0xFF344A83);
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1,dp(48)); ap.bottomMargin=dp(10); panel.addView(advanced,ap);
         advanced.setOnClickListener(v->{dialog.dismiss();startActivity(new Intent(this,SettingsActivity.class));});
+        Button xtream = new Button(this); xtream.setText("▣  إضافة / إدارة حساب Xtream"); styleSocial(xtream,0xFF6255D9);
+        LinearLayout.LayoutParams xp = new LinearLayout.LayoutParams(-1,dp(48)); xp.bottomMargin=dp(10); panel.addView(xtream, panel.indexOfChild(advanced)+1, xp);
+        xtream.setOnClickListener(v->{dialog.dismiss();startActivity(new Intent(this,XtreamActivity.class));});
         TextView about = text("Zkaria TV تطبيق مستقل صُمم لتجربة مشاهدة بسيطة وسريعة.\\n\\nتم تطوير هذا التطبيق من قبل جزيري — مطور مستقل.\\n\\nشكراً لاستخدامك التطبيق؛ دعمك وملاحظاتك تساعد على تحسين الإصدارات القادمة.",13,
                 lightTheme ? 0xFF39334A : 0xFFD4CFE2,false);
         about.setPadding(dp(13),dp(12),dp(13),dp(12)); about.setBackground(shape(lightTheme?0xFFECE7F5:0xFF201A31,14,0xFF44345E)); panel.addView(about);

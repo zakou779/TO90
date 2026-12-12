@@ -162,6 +162,8 @@ public class PlayerActivity extends AppCompatActivity {
 
         playerView = new PlayerView(this);
         playerView.setUseController(true);
+        playerView.setControllerAutoShow(true);
+        playerView.setControllerShowTimeoutMs(3500);
         playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS);
         playerView.setKeepScreenOn(true);
         int savedResizeMode = getSharedPreferences("zkaria_settings", MODE_PRIVATE)
@@ -186,13 +188,6 @@ public class PlayerActivity extends AppCompatActivity {
         FrameLayout.LayoutParams markParams = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
         markParams.setMargins(dp(8), dp(8), dp(12), dp(12));
         videoFrame.addView(watermark, markParams);
-
-        Button full = makeButton("⛶", 0xCCE11D36);
-        full.setTextSize(20);
-        FrameLayout.LayoutParams fullParams = new FrameLayout.LayoutParams(dp(48), dp(44), Gravity.TOP | Gravity.END);
-        fullParams.setMargins(0, dp(10), dp(10), 0);
-        videoFrame.addView(full, fullParams);
-        full.setOnClickListener(v -> toggleFullScreen());
 
         Button pip = makeButton("▣", 0xCC292044);
         pip.setTextSize(18);
@@ -257,19 +252,20 @@ public class PlayerActivity extends AppCompatActivity {
         actionBar.setGravity(Gravity.CENTER);
         actionBar.setPadding(dp(8), dp(4), dp(8), dp(12));
 
-        Button previous = makeButton("⟲ إعادة", 0xFF29232B);
-        Button pipAgain = makeButton("▣ شاشة عائمة", 0xFFE11D36);
-        Button fullAgain = makeButton("⛶ ملء الشاشة", 0xFFE11D36);
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, -2, 1);
-        actionParams.setMargins(dp(3), 0, dp(3), 0);
-        actionBar.addView(previous, actionParams);
-        actionBar.addView(fullAgain, actionParams);
-        actionBar.addView(pipAgain, actionParams);
-        previous.setOnClickListener(v -> {
-            if (selectedServer >= 0) { attemptedServers.clear(); failedServerNames.clear(); playServer(selectedServer); }
-        });
-        fullAgain.setOnClickListener(v -> toggleFullScreen());
+        Button rewind = makeButton("−10 ث", 0xFF252B3A);
+        Button playPause = makeButton("▶ تشغيل", 0xFF6255D9);
+        Button forward = makeButton("+10 ث", 0xFF252B3A);
+        Button pipAgain = makeButton("عائمة", 0xFF252B3A);
+        Button external = makeButton("خارجي", 0xFF252B3A);
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(46), 1);
+        actionParams.setMargins(dp(2), 0, dp(2), 0);
+        actionBar.addView(rewind, actionParams); actionBar.addView(playPause, actionParams);
+        actionBar.addView(forward, actionParams); actionBar.addView(pipAgain, actionParams); actionBar.addView(external, actionParams);
+        rewind.setOnClickListener(v -> { if(player!=null) player.seekTo(Math.max(0,player.getCurrentPosition()-10000)); });
+        forward.setOnClickListener(v -> { if(player!=null) player.seekTo(Math.min(player.getDuration(),player.getCurrentPosition()+10000)); });
+        playPause.setOnClickListener(v -> { if(player!=null){if(player.isPlaying())player.pause();else player.play();} });
         pipAgain.setOnClickListener(v -> enterPip());
+        external.setOnClickListener(v -> openExternalPlayer());
         root.addView(actionBar, new LinearLayout.LayoutParams(-1, -2));
 
         setContentView(root);
@@ -277,7 +273,7 @@ public class PlayerActivity extends AppCompatActivity {
 
     private void createPlayer() {
         httpFactory = new DefaultHttpDataSource.Factory()
-                .setUserAgent("ZkariaTV/3.0 (Android)")
+                .setUserAgent("Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36 ZAKARIA-TV")
                 .setConnectTimeoutMs(20000)
                 .setReadTimeoutMs(30000)
                 .setAllowCrossProtocolRedirects(true);
@@ -443,9 +439,12 @@ public class PlayerActivity extends AppCompatActivity {
             String name = server.optString("serverName", server.optString("server", "السيرفر"));
             status.setText("⏳ تم استخراج المصدر من " + name + "؛ جاري تشغيل الفيديو...");
             MediaItem.Builder item = new MediaItem.Builder().setUri(url);
-            String lower=url.toLowerCase(Locale.ROOT);
-            if (lower.contains(".m3u8") || lower.contains("m3u8") || Boolean.TRUE.equals(server.optBoolean("proxy",false))) item.setMimeType(MimeTypes.APPLICATION_M3U8);
-            else if (lower.contains(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD);
+            String path=android.net.Uri.parse(url).getPath();
+            String lower=(path==null?url:path).toLowerCase(Locale.ROOT);
+            if (lower.endsWith(".m3u8") || lower.contains(".m3u8/")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
+            else if (lower.endsWith(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD);
+            else if (lower.endsWith(".mkv")) item.setMimeType(MimeTypes.VIDEO_MATROSKA);
+            else if (lower.endsWith(".mp4")) item.setMimeType(MimeTypes.VIDEO_MP4);
             player.stop(); player.clearMediaItems(); player.setMediaItem(item.build()); player.prepare();
             if (autoplay) { player.play(); scheduleStartupTimeout(token,28000); }
             else status.setText("تم تجهيز المصدر من " + name + ". اضغط تشغيل لبدء المشاهدة.");
@@ -647,16 +646,29 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     private void showPlayerOptions() {
-        String[] options = {"وضع التلفاز — شاشة كاملة", "شاشة عائمة فوق التطبيقات", "سرعة التشغيل", "ملاءمة الصورة: Fit / Fill / Zoom", "إعادة تشغيل القناة"};
+        String[] options = {"شاشة عائمة فوق التطبيقات", "سرعة التشغيل", "ملاءمة الفيديو للشاشة", "إعادة تشغيل المصدر", "فتح في مشغل خارجي"};
         new android.app.AlertDialog.Builder(this)
                 .setTitle("إعدادات المشغل")
                 .setItems(options, (dialog, which) -> {
-                    if (which == 0) toggleFullScreen();
-                    else if (which == 1) enterPip();
-                    else if (which == 2) chooseSpeed();
-                    else if (which == 3) chooseResizeMode();
-                    else if (which == 4 && selectedServer >= 0) { attemptedServers.clear(); failedServerNames.clear(); playServer(selectedServer); }
+                    if (which == 0) enterPip();
+                    else if (which == 1) chooseSpeed();
+                    else if (which == 2) chooseResizeMode();
+                    else if (which == 3 && selectedServer >= 0) { attemptedServers.clear(); failedServerNames.clear(); playServer(selectedServer); }
+                    else if (which == 4) openExternalPlayer();
                 }).setNegativeButton("إغلاق", null).show();
+    }
+
+    private void openExternalPlayer() {
+        try {
+            if (player == null || player.getCurrentMediaItem() == null || player.getCurrentMediaItem().localConfiguration == null) {
+                Toast.makeText(this, "لا يوجد رابط تشغيل جاهز بعد.", Toast.LENGTH_SHORT).show(); return;
+            }
+            String uri = player.getCurrentMediaItem().localConfiguration.uri.toString();
+            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+            intent.setDataAndType(android.net.Uri.parse(uri), "video/*");
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(android.content.Intent.createChooser(intent, "اختر مشغل الفيديو"));
+        } catch (Exception e) { Toast.makeText(this, "لا يوجد مشغل خارجي متوافق أو تعذر فتح الرابط.", Toast.LENGTH_LONG).show(); }
     }
 
     @Override

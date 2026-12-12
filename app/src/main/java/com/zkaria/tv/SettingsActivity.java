@@ -32,13 +32,25 @@ public class SettingsActivity extends Activity {
         addSwitch(body,"إبقاء الشاشة مضاءة أثناء المشاهدة","keep_screen_on",true);
         body.addView(label("التخزين والبيانات",17,true));
         Button cache=button("مسح Cache التطبيق");body.addView(cache);cache.setOnClickListener(v->{deleteContents(getCacheDir());getSharedPreferences("media_api_cache",0).edit().clear().apply();MediaActivity.clearImageCache();Toast.makeText(this,"تم مسح Cache التطبيق",Toast.LENGTH_SHORT).show();});
+        body.addView(label("مصادر خارجية",17,true));
+        body.addView(label("مصدر قنوات ZAKOU IPTV الإضافي",14,true));
+        EditText feedUrl=new EditText(this); feedUrl.setSingleLine(true); feedUrl.setTextColor(Color.WHITE); feedUrl.setHintTextColor(0xFF9292A0);
+        feedUrl.setHint("https://your-server.example"); feedUrl.setText(prefs.getString("zakou_feed_url",""));
+        feedUrl.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI); feedUrl.setPadding(dp(12),0,dp(12),0); feedUrl.setBackground(bg(0xFF171923));
+        LinearLayout.LayoutParams feedParams=new LinearLayout.LayoutParams(-1,dp(48)); feedParams.topMargin=dp(8); body.addView(feedUrl,feedParams);
+        TextView feedHelp=label("ضع عنوان السيرفر الذي يشغّل iptv_server.py بدون / في النهاية. يمكن استخدام عنوان محلي على الهاتف أو عنوان الاستضافة العام.",11,false); feedHelp.setTextColor(0xFFB8B5C8); feedHelp.setPadding(dp(4),dp(6),dp(4),0); body.addView(feedHelp);
+        Button saveFeed=button("حفظ مصدر القنوات الإضافي"); body.addView(saveFeed);
+        saveFeed.setOnClickListener(v->{String value=feedUrl.getText().toString().trim(); while(value.endsWith("/"))value=value.substring(0,value.length()-1);
+            if(!value.isEmpty()&&!(value.startsWith("http://")||value.startsWith("https://"))){Toast.makeText(this,"أدخل عنواناً يبدأ بـ http:// أو https://",Toast.LENGTH_LONG).show();return;}
+            prefs.edit().putString("zakou_feed_url",value).apply(); Toast.makeText(this,"تم حفظ المصدر. ارجع للرئيسية لإعادة تحميل القنوات.",Toast.LENGTH_LONG).show();});
+        Button xtream=button("إضافة / إدارة حساب Xtream"); body.addView(xtream); xtream.setOnClickListener(v->startActivity(new android.content.Intent(this,XtreamActivity.class)));
         body.addView(label("تشخيص السيرفرات",17,true));
         Button report=button("تصدير تقرير السيرفرات الفاشلة");body.addView(report);
         report.setOnClickListener(v->PlaybackLog.shareReport(this));
         Button clearReport=button("مسح سجل الإخفاقات");body.addView(clearReport);
         clearReport.setOnClickListener(v->{new android.app.AlertDialog.Builder(this).setTitle("مسح سجل الإخفاقات؟").setMessage("سيتم حذف تقرير الأخطاء المحفوظ محلياً.").setNegativeButton("إلغاء",null).setPositiveButton("مسح",(d,w)->{PlaybackLog.clear(this);Toast.makeText(this,"تم مسح سجل الإخفاقات",Toast.LENGTH_SHORT).show();}).show();});
         body.addView(label("حول التطبيق",17,true));
-        TextView about=label("ZAKARIA TV\nPackage: com.zkaria.tv\nVersion: 3.1\nتم تطوير هذا التطبيق من قبل جزيري — مطور مستقل.\nواجهة سينمائية جديدة، مكتبة أفلام ومسلسلات، مشغل Media3، وسجل تشخيص للأخطاء.",13,false);
+        TextView about=label("ZAKARIA TV\nPackage: com.zkaria.tv\nVersion: 5.0\nتم تطوير هذا التطبيق من قبل جزيري — مطور مستقل.\nواجهة سينمائية جديدة، مكتبة أفلام ومسلسلات، مشغل Media3، وسجل تشخيص للأخطاء.",13,false);
         about.setTextColor(0xFFD0C9D7);about.setPadding(dp(10),dp(10),dp(10),dp(20));body.addView(about);
         setContentView(root);
     }
@@ -55,6 +67,6 @@ public class SettingsActivity extends Activity {
         int selected=prefs.getInt(key,def);spinner.setSelection(Math.max(0,Math.min(selected,values.length-1)));card.addView(spinner);
         spinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,android.view.View v,int pos,long id){prefs.edit().putInt(key,pos).apply();}});
     }
-    private Button button(String text){Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFE11D36));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));p.topMargin=dp(8);b.setLayoutParams(p);return b;}
+    private Button button(String text){Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF6255D9));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));p.topMargin=dp(8);b.setLayoutParams(p);return b;}
     private void deleteContents(File f){if(f==null||!f.exists())return;if(f.isDirectory()){File[] files=f.listFiles();if(files!=null)for(File x:files)deleteContents(x);}else f.delete();}
 }

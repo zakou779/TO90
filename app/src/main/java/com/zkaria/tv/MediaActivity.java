@@ -34,7 +34,7 @@ public class MediaActivity extends Activity {
     private static final String TOKEN="p2lbgWkFrykA4QyUmpHihzmc5BNzIABq";
     private static final String AUTH="Bearer AuHLIRR82MvrdTTeaQKUxdA7mlNuk0WD6NnX2ffpn0wqeMP5zwkCClOHClRIbCFf";
     private static final String UA="EasyPlex (Android 10; STK-LX1; HUAWEI HWSTK-HF; ar)";
-    private static final int BG=0xFF080A12, CARD=0xFF171923, RED=0xFFE11D36, GOLD=0xFFFFC46B, MUTED=0xFFB6B5C4;
+    private static final int BG=0xFF080A12, CARD=0xFF171923, RED=0xFF6255D9, GOLD=0xFFFFC46B, MUTED=0xFFB6B5C4;
 
     private LinearLayout root,content,bar,genreBar;
     private ScrollView mediaScroll;
@@ -156,8 +156,10 @@ public class MediaActivity extends Activity {
         TextView heading=txt(searchMode?"نتائج البحث":"اكتشف "+sectionLabel(),17,Color.WHITE,true);heading.setPadding(dp(2),dp(16),0,dp(10));content.addView(heading);
         for(int i=0;i<filtered.size();i+=2){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.TOP);content.addView(row,new LinearLayout.LayoutParams(-1,-2));
             addPosterCard(row,filtered.get(i));if(i+1<filtered.size())addPosterCard(row,filtered.get(i+1));else row.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));}
-        if(!searchMode&&hasMore){Button more=btn(loadingMore?"جاري تحميل المزيد...":"تحميل المزيد");LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,dp(44));mp.topMargin=dp(12);content.addView(more,mp);more.setOnClickListener(v->loadMore());}
-        status.setText(filtered.size()+" عنصر معروض • اسحب للأسفل لاكتشاف المزيد");
+        status.setText(filtered.size()+" عنصر معروض • يتم تحميل المزيد تلقائياً أثناء التمرير");
+        if(!searchMode && hasMore){
+            mediaScroll.post(()->{ if(!isFinishing() && !loadingMore && hasMore && content.getHeight() <= mediaScroll.getHeight()+dp(100)) loadMore(); });
+        }
     }
 
     private void addFeaturedCard(ArrayList<JSONObject> items){
@@ -221,11 +223,41 @@ public class MediaActivity extends Activity {
     private boolean itemHasGenre(JSONObject item,String genre){return genresOf(item).contains(genre);}
 
     private void loadMore(){
-        if(loadingMore||!hasMore||searchMode)return;loadingMore=true;final int next=page+1;final int generation=requestGeneration;status.setText("⏳ تحميل صفحة إضافية...");
-        Thread t=new Thread(()->{try{JSONObject response=get(listEndpoint(next));JSONArray a=response.optJSONArray("data");if(a==null)a=new JSONArray();
-            if(section.equals("series")||section.equals("animes")){JSONArray filtered=new JSONArray();for(int i=0;i<a.length();i++){JSONObject it=a.optJSONObject(i);if(it!=null){boolean anime=it.optInt("is_anime",0)==1;if(section.equals("animes")==anime)filtered.put(it);}}a=filtered;}
-            final JSONArray more=a;runOnUiThread(()->{if(generation!=requestGeneration)return;loadingMore=false;page=next;for(int i=0;i<more.length();i++)currentCatalog.put(more.opt(i));hasMore=more.length()>0;currentPageData=response;renderCatalog();});
-        }catch(Exception e){runOnUiThread(()->{if(generation==requestGeneration){loadingMore=false;status.setText("تعذر تحميل المزيد. أعد المحاولة.");}});}},"ZK-MEDIA-PAGE-"+next);activeTask=t;t.start();
+        if(loadingMore||!hasMore||searchMode)return;
+        loadingMore=true;final int next=page+1;final int generation=requestGeneration;
+        status.setText("⏳ يتم تحميل مجموعة إضافية من "+sectionLabel()+"...");
+        Thread t=new Thread(()->{try{
+            JSONObject response=get(listEndpoint(next));JSONArray raw=response.optJSONArray("data");if(raw==null)raw=new JSONArray();
+            JSONArray pageItems=raw;
+            if(section.equals("series")||section.equals("animes")){JSONArray filtered=new JSONArray();for(int i=0;i<raw.length();i++){JSONObject it=raw.optJSONObject(i);if(it!=null){boolean anime=it.optInt("is_anime",0)==1;if(section.equals("animes")==anime)filtered.put(it);}}pageItems=filtered;}
+            final JSONArray more=pageItems;final int rawCount=raw.length();
+            runOnUiThread(()->{
+                if(generation!=requestGeneration)return;
+                loadingMore=false;page=next;currentPageData=response;
+                HashSet<String> known=new HashSet<>();for(int i=0;i<currentCatalog.length();i++){JSONObject old=currentCatalog.optJSONObject(i);if(old!=null)known.add(old.optString("id",old.optString("slug",old.optString("title",old.optString("name","#"+i)))));}
+                ArrayList<JSONObject> fresh=new ArrayList<>();
+                for(int i=0;i<more.length();i++){JSONObject item=more.optJSONObject(i);if(item==null)continue;String key=item.optString("id",item.optString("slug",item.optString("title",item.optString("name","#page"+next+"_"+i))));if(known.add(key)){currentCatalog.put(item);fresh.add(item);}}
+                // An empty page or a repeated page means the API has no further unique results.
+                hasMore=rawCount>0 && !fresh.isEmpty();
+                if(!fresh.isEmpty()){
+                    appendPosterRows(fresh);
+                    renderGenreChips();
+                    status.setText(currentCatalog.length()+" عنصر • صفحة "+page+" • اسحب لاكتشاف المزيد");
+                }else status.setText("وصلت إلى نهاية القائمة.");
+                mediaScroll.post(()->{if(!isFinishing()&&!loadingMore&&hasMore&&content.getHeight()<=mediaScroll.getScrollY()+mediaScroll.getHeight()+dp(160))loadMore();});
+            });
+        }catch(Exception e){runOnUiThread(()->{if(generation==requestGeneration){loadingMore=false;status.setText("تعذر تحميل المزيد. اسحب مجدداً للمحاولة.");}});}},"ZK-MEDIA-PAGE-"+next);
+        activeTask=t;t.start();
+    }
+
+    private void appendPosterRows(ArrayList<JSONObject> items){
+        for(int i=0;i<items.size();i+=2){
+            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.TOP);
+            content.addView(row,new LinearLayout.LayoutParams(-1,-2));
+            addPosterCard(row,items.get(i));
+            if(i+1<items.size())addPosterCard(row,items.get(i+1));
+            else row.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
+        }
     }
 
     private View emptyState(String message){TextView t=txt(message,14,MUTED,false);t.setGravity(Gravity.CENTER);t.setPadding(0,dp(45),0,dp(45));return t;}
